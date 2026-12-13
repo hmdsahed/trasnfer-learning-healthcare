@@ -55,3 +55,23 @@ Adds up to **3 features**: 11 for diabetes, 8-9 for hypertension.
 
 `dataset_id`, `country_id`, `survey_year`, `survey_weight`, `urban` (where available),
 `label_source_dm`, `label_source_htn`.
+
+## NHANES implementation notes (`src/data/nhanes.py`)
+
+- Population: examined in the MEC (RIDSTATR = 2), age 18-69, not pregnant (RIDEXPRG != 1).
+- `education`: DMDEDUC2 is asked only of ages 20+, so 18-19 year olds have missing
+  education. "Less than 9th grade" maps to primary (NHANES has no "no schooling" code).
+- `sbp`, `dbp`: mean of readings 2-4 where present, else reading 1. Diastolic 0 is
+  treated as missing.
+- `bp_med`: BPQ050A, with BPQ020 = 2 or BPQ040A = 2 meaning "not on medicine".
+- `diabetes_diagnosed`: DIQ010 = 1. Borderline (3) counts as not diagnosed.
+- `alcohol_current`: drank at least monthly in the past 12 months. The question changed
+  in 2017-18 (ALQ121) from 2011-16 (ALQ120Q/U); STEPS asks about the past 30 days.
+- `physical_activity_met_min`: GPAQ scoring, MET 8 vigorous, 4 moderate and transport.
+  Any domain with refused/don't know makes the total missing.
+- `dm_label`: fasting glucose counts only when WTSAF2YR > 0 (met the 8-24 h fast). A
+  0 needs a valid fasting glucose, so most non-fasting-subsample participants have no
+  diabetes label. Use `fasting_weight` for weighted estimates on that subset.
+- `survey_weight` = WTMEC2YR / number of cycles combined.
+- To verify against real data: glucose comparability across 2011-2018 cycles, and that
+  the PAQ variable names are unchanged in 2011-2016.
