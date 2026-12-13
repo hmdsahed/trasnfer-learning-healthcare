@@ -71,5 +71,11 @@ pip install -r requirements.txt
 
 ## Data
 
-Raw data is not stored in this repository. Each dataset's source, licence and download
-steps are recorded in `docs/dataset_audit.md`. Place downloaded files in `data/raw/`.
+Raw data is not stored in this repository. Download steps for every source are in
+`docs/data_download.md`.
+
+- **NHANES** (automatic): `python -m src.data.download_nhanes`
+- **DHS** and **WHO STEPS** (manual, registration needed): put the files in
+  `data/raw/dhs/<country>_<year>/` and `data/raw/steps/<country>_<year>/`.
+
+Licence, version and sample size of each dataset go in `docs/dataset_audit.md`.
