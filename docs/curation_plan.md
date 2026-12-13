@@ -82,7 +82,37 @@ loosely matched ones. The extended-tier ablation measures what extra features ad
 Every row also keeps: `dataset_id`, `country_id`, `survey_year`, `survey_weight`,
 `urban` (where available), and the label source for each task.
 
-## 5. Build steps
+## 5. Feature engineering (ablation)
+
+Derived features are computed from the harmonised features above, after harmonisation,
+so they mean the same thing in every dataset. Results are reported with and without
+them.
+
+| Derived feature | Built from | Tier | Task | Note |
+| --- | --- | --- | --- | --- |
+| waist_to_height | waist_cm / height_cm | Extended | Both | Strong adiposity marker, less sex/ethnicity dependent than BMI |
+| bmi_category_asian | BMI with WHO Asian cut-offs (23, 27.5) next to standard ones (25, 30) | Core | Both | Tests whether population-specific cut-offs help transfer |
+| map | (sbp + 2 * dbp) / 3 | Core | Diabetes only | |
+| pulse_pressure | sbp - dbp | Core | Diabetes only | |
+| hypertension_status | sbp >= 140 or dbp >= 90 or bp_med | Core | Diabetes only | Comorbidity flag |
+| diabetes_diagnosed | self-reported diagnosis only | Core | Hypertension only | Not glucose, to respect the no-blood-test rule |
+| age_band | 18-29, 30-39, 40-49, 50-59, 60-69 | Core | Both | |
+| age_x_bmi | age * bmi | Core | Both | Mainly helps linear and neural models |
+| lifestyle_risk_count | smoking + physical inactivity + alcohol | Core (smoking only) / Extended (all three) | Both | Simple count, documented thresholds |
+
+Rules:
+
+1. Never derive a feature from a variable that defines the task's label. For
+   hypertension, SBP, DBP and BP medication are off limits, so MAP, pulse pressure and
+   hypertension status are diabetes-task only.
+2. Anything learned from data (scaling, binning by quantiles, learned interactions,
+   feature selection) is fitted on training data only, inside each split and label
+   budget. Fixed clinical formulas and cut-offs above need no fitting.
+3. Tree models (RF, XGBoost) gain little from simple ratios and products. The main value
+   is for linear and neural models and for features that may be more stable across
+   countries. That stability is checked in the domain-shift analysis.
+
+## 6. Build steps
 
 1. Register for DHS and request STEPS datasets (Bangladesh + 2-4 source countries).
    Download NHANES directly.
@@ -95,7 +125,7 @@ Every row also keeps: `dataset_id`, `country_id`, `survey_year`, `survey_weight`
 5. Pool only datasets that pass, keeping the identifiers above. Keep each source
    available on its own for single-source baselines.
 
-## 6. Related work and novelty
+## 7. Related work and novelty
 
 Source: a Consensus literature search run on 13 Dec 2026 (AI-generated summary). Every
 paper below must be read in full before it is cited in the thesis.
@@ -137,13 +167,13 @@ al. 2026; Birdi et al. 2024) call for work on model transferability in LMICs.
 5. Two outcomes (diabetes and hypertension).
 6. Leakage-safe held-out target test set and repeated label-budget runs.
 
-## 7. Rules for this public repository
+## 8. Rules for this public repository
 
 DHS and STEPS terms do not allow redistributing the data. Only code, schemas,
 variable mappings and aggregate statistics go into git. Raw and processed data stay in
 `data/` (already ignored by `.gitignore`).
 
-## 8. Open questions for the supervisor
+## 9. Open questions for the supervisor
 
 - Is pre-screening (no lab values as predictors) the agreed task, with diabetes and
   hypertension as the two outcomes?
