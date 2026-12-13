@@ -65,30 +65,22 @@ clinical diagnosis.** Both labels are cross-sectional (current status), not futu
 
 ## 4. Common feature schema (draft)
 
-Tier 1 (expected in all sources):
+Full variable-level mapping: `docs/feature_dictionary.md`.
 
-| Feature | Standard unit / coding | Note |
-| --- | --- | --- |
-| age | years | Restrict all datasets to a shared age range, e.g. 18-69 |
-| sex | 0 = female, 1 = male | |
-| bmi | kg/m^2, from measured height and weight | Not self-reported |
-| sbp, dbp | mmHg, mean of 2nd and 3rd readings | Task A only (label for Task B). Check reading protocol per survey |
-| hypertension_med | 0/1 | Task A only |
-| current_smoker | 0/1 | Smoked tobacco; smokeless tobacco as a separate feature where available |
-| urban | 0/1 | |
-| education | 0 none, 1 primary, 2 secondary, 3 higher | Map national systems to these 4 levels |
+- **Core tier, used in the main experiments** (in NHANES, STEPS and DHS): age, sex,
+  BMI, education and current smoking, plus SBP, DBP and BP medication for the diabetes
+  task. That gives **8 features for diabetes, and 5 (or 6 with diabetes status) for
+  hypertension**, because BP defines the hypertension label.
+- **Extended tier, used as an ablation** (NHANES and STEPS only): waist, physical
+  activity and alcohol. Usable only when sources and target are NHANES/STEPS.
+- **Excluded:** urban/rural (not in NHANES public files, kept as metadata), family history
+  (NHANES only), fruit/vegetable intake (not comparable), cholesterol (needs a blood test).
 
-Tier 2 (STEPS + NHANES, partly DHS):
-
-| Feature | Note |
-| --- | --- |
-| waist_cm | NFHS-5 only for women 15-49 / men 15-54 |
-| physical_activity_met_min | STEPS and NHANES both use GPAQ-style questions |
-| fruit_veg_servings | STEPS; NHANES dietary data differs, *verify* |
-| alcohol_current | |
+The small core set is deliberate: few features with the same meaning everywhere beat many
+loosely matched ones. The extended-tier ablation measures what extra features add.
 
 Every row also keeps: `dataset_id`, `country_id`, `survey_year`, `survey_weight`,
-`label_source` (fasting glucose / random glucose / self-report / medication) for each task.
+`urban` (where available), and the label source for each task.
 
 ## 5. Build steps
 
