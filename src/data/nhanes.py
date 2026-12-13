@@ -38,15 +38,13 @@ import numpy as np
 import pandas as pd
 
 from src.data.download_nhanes import CYCLES
+from src.harmonization import labels
+from src.harmonization.labels import AGE_MAX, AGE_MIN, OUTPUT_COLUMNS, summarize
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_RAW = ROOT / "data" / "raw" / "nhanes"
 DEFAULT_OUT = ROOT / "data" / "processed"
 
-AGE_MIN, AGE_MAX = 18, 69
-FPG_DIABETES = 126.0  # mg/dL
-HBA1C_DIABETES = 6.5  # %
-SBP_HTN, DBP_HTN = 140.0, 90.0
 
 # Columns needed from each component (missing ones become NaN with a warning).
 COLUMNS = {
@@ -78,22 +76,6 @@ PA_DOMAINS = [
     ("PAQ665", "PAQ670", "PAD675", 4.0),  # moderate recreation
 ]
 
-OUTPUT_COLUMNS = [
-    # metadata
-    "dataset_id", "country_id", "survey_year", "seqn", "survey_weight", "fasting_weight",
-    "psu", "strata",
-    # core features
-    "age", "sex", "bmi", "education", "current_smoker", "sbp", "dbp", "bp_med",
-    "diabetes_diagnosed",
-    # extended features
-    "waist_cm", "physical_activity_met_min", "alcohol_current",
-    # helpers for feature engineering
-    "height_cm", "weight_kg",
-    # labels (never use as features for their own task)
-    "dm_label", "dm_label_source", "dm_label_a1c", "htn_label", "htn_label_source",
-    # lab values kept for checks / sensitivity analyses only, not predictors
-    "fasting_glucose_mgdl", "hba1c_pct",
-]
 
 
 def read_xpt(path: Path) -> pd.DataFrame:
@@ -237,42 +219,11 @@ def harmonize(raw: pd.DataFrame, n_cycles: int) -> tuple[pd.DataFrame, dict]:
     out["fasting_weight"] = df["WTSAF2YR"].where(fasting_ok) / n_cycles
     out["hba1c_pct"] = df["LBXGH"]
 
-    # Diabetes labels. Positives and negatives must come from the same measured
-    # group, otherwise diagnosed people are over-represented (selection bias).
     dm_med = (df["DIQ050"] == 1) | (df["DIQ070"] == 1)
-    diagnosed = (dm_dx == 1) | dm_med
-    unclear_dx = ~diagnosed & dm_dx.isna()  # refused / don't know: status unclear
-
-    def _label(measured: pd.Series, high: pd.Series, lab_name: str):
-        lab = pd.Series(np.nan, index=df.index)
-        lab[measured] = 0.0
-        lab[measured & (high | diagnosed)] = 1.0
-        lab[measured & unclear_dx & ~high] = np.nan
-        src = pd.Series(pd.NA, index=df.index, dtype="object")
-        src[lab.notna()] = lab_name
-        src[lab.notna() & dm_med & ~high] = "medication"
-        src[lab.notna() & (dm_dx == 1) & ~high] = "self_report"
-        return lab, src
-
-    out["dm_label"], out["dm_label_source"] = _label(
-        fpg.notna(), fpg >= FPG_DIABETES, "fasting_glucose")
-    a1c = df["LBXGH"]
-    a1c_measured = a1c.notna() | fpg.notna()
-    a1c_high = (a1c >= HBA1C_DIABETES) | (fpg >= FPG_DIABETES)
-    out["dm_label_a1c"], _ = _label(a1c_measured, a1c_high, "lab")
-
-    # Hypertension label
-    sbp, dbp = out["sbp"], out["dbp"]
-    high = (sbp >= SBP_HTN) | (dbp >= DBP_HTN)
-    normal = sbp.notna() & (sbp < SBP_HTN) & ~(dbp >= DBP_HTN)
-    htn = pd.Series(np.nan, index=df.index)
-    htn[normal & (bp_med == 0)] = 0
-    htn[high | (bp_med == 1)] = 1
-    hsrc = pd.Series(pd.NA, index=df.index, dtype="object")
-    hsrc[htn.notna()] = "measured_bp"
-    hsrc[(bp_med == 1) & ~high] = "medication"
-    out["htn_label"] = htn
-    out["htn_label_source"] = hsrc
+    out["dm_label"], out["dm_label_source"] = labels.diabetes_label(fpg, dm_dx, dm_med)
+    out["dm_label_a1c"] = labels.diabetes_label_a1c(fpg, df["LBXGH"], dm_dx, dm_med)
+    out["htn_label"], out["htn_label_source"] = labels.hypertension_label(
+        out["sbp"], out["dbp"], bp_med)
 
     log["final_rows"] = int(len(out))
     log["dm_label_available"] = int(out["dm_label"].notna().sum())
@@ -285,19 +236,6 @@ def build(raw_dir: Path = DEFAULT_RAW, cycles: list[str] | None = None, reader=r
     cycles = cycles or list(CYCLES)
     raw = pd.concat([merge_cycle(raw_dir, c, reader) for c in cycles], ignore_index=True)
     return harmonize(raw, n_cycles=len(cycles))
-
-
-def summarize(df: pd.DataFrame) -> pd.DataFrame:
-    g = df.groupby("survey_year")
-    return pd.DataFrame({
-        "rows": g.size(),
-        "dm_labelled": g["dm_label"].count(),
-        "dm_prevalence": g["dm_label"].mean().round(3),
-        "dm_a1c_labelled": g["dm_label_a1c"].count(),
-        "dm_a1c_prevalence": g["dm_label_a1c"].mean().round(3),
-        "htn_labelled": g["htn_label"].count(),
-        "htn_prevalence": g["htn_label"].mean().round(3),
-    })
 
 
 def main(argv: list[str] | None = None) -> int:
