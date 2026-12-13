@@ -61,7 +61,14 @@ figures/           figures for the thesis
 docs/              dataset audit, decisions, notes
 ```
 
-## Setup
+## Quick start (Google Colab, no git needed)
+
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/hmdsahed/trasnfer-learning-healthcare/blob/main/notebooks/01_nhanes_setup.ipynb)
+
+Click the badge, then **Runtime → Run all**. The notebook downloads NHANES and builds the
+harmonised table with the diabetes and hypertension labels.
+
+## Setup (own computer)
 
 ```bash
 python -m venv .venv
@@ -74,7 +81,8 @@ pip install -r requirements.txt
 Raw data is not stored in this repository. Download steps for every source are in
 `docs/data_download.md`.
 
-- **NHANES** (automatic): `python -m src.data.download_nhanes`
+- **NHANES** (automatic): `python -m src.data.download_nhanes`, then
+  `python -m src.data.nhanes` to build `data/processed/nhanes_harmonized.csv`
 - **DHS** and **WHO STEPS** (manual, registration needed): put the files in
   `data/raw/dhs/<country>_<year>/` and `data/raw/steps/<country>_<year>/`.
 
