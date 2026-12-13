@@ -1,0 +1,25 @@
+# Data: keep raw/intermediate data out of git (check each dataset's licence before committing any)
+data/raw/*
+data/interim/*
+data/processed/*
+!data/**/.gitkeep
+
+# Results that can be regenerated
+results/*
+!results/.gitkeep
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.env
+
+# Jupyter
+.ipynb_checkpoints/
+
+# OS / editors
+.DS_Store
+.vscode/
+.idea/

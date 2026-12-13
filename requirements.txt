@@ -1,0 +1,7 @@
+# Core (pin exact versions once the first experiments run)
+numpy
+pandas
+scikit-learn
+xgboost
+matplotlib
+jupyter

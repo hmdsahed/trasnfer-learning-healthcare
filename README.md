@@ -1,0 +1,75 @@
+# Adaptive Hybrid Machine Learning for Robust Prediction under Limited Data Conditions
+
+Master's thesis research, Software Engineering Lab, University of Aizu.
+Student: Haris Md Sahed. Supervisor: Prof. Mohamed Hamada.
+
+## Problem
+
+Healthcare prediction models trained on large datasets often fail to generalize to a
+target population where little labelled data exists. This project studies whether a
+curated set of **compatible** source datasets, combined with transfer learning,
+ensemble learning and adaptive model selection, can improve prediction in a
+data-scarce target domain when only a small labelled target subset is available.
+
+Diabetes is the initial case study, not a fixed restriction. The model is intended as
+screening/decision support, not a replacement for clinical diagnosis.
+
+## Status
+
+| Item | Status |
+| --- | --- |
+| Research direction and working title | Set |
+| Target domain/country | Open |
+| Source datasets | Open (candidates listed in `docs/dataset_audit.md`) |
+| Task type (pre-screening vs existing-diagnosis classification) | Open |
+| Common feature schema | Open |
+| Transfer / ensemble / adaptive methods | Open |
+| Experiments and results | None yet |
+
+## Planned workflow
+
+1. Define the task and intended use (outcome, prediction time, target population).
+2. Identify candidate datasets and record them in the audit.
+3. Audit compatibility: definitions, units, protocols, population, outcome, missingness.
+4. Build a common feature schema; never match on column names alone.
+5. Preprocess each dataset separately.
+6. Create the curated source dataset from compatible datasets only, keeping
+   `country_id`, `dataset_id` and source metadata.
+7. Baselines: target-only, source-only, single-source transfer, multi-source transfer.
+8. Adapt to the target with label budgets (candidates: 5, 10, 20, 50, 100%) drawn from
+   the target adaptation partition only.
+9. Evaluate on a held-out target test set never used for training, tuning or selection.
+10. Analyse class-sensitive metrics (recall, F1, PR-AUC, sensitivity, specificity),
+    domain effects and limitations.
+
+## Repository layout
+
+```text
+data/raw/          original downloads (not committed)
+data/interim/      intermediate files (not committed)
+data/processed/    harmonized datasets (not committed)
+notebooks/         exploration
+src/data/          dataset loaders
+src/preprocessing/ per-dataset cleaning
+src/harmonization/ feature schema and mapping
+src/models/        baseline models
+src/transfer/      transfer / domain adaptation methods
+src/evaluation/    splits, label budgets, metrics
+configs/           experiment configs
+results/           experiment outputs (not committed)
+figures/           figures for the thesis
+docs/              dataset audit, decisions, notes
+```
+
+## Setup
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+## Data
+
+Raw data is not stored in this repository. Each dataset's source, licence and download
+steps are recorded in `docs/dataset_audit.md`. Place downloaded files in `data/raw/`.
