@@ -11,10 +11,16 @@ Feature definitions follow docs/feature_dictionary.md. Variable codes were check
 against the 2017-2018 NHANES codebooks (and ALQ for 2011-2016, which differs).
 
 Labels (pre-screening; lab values build labels only, never features):
-    dm_label  = 1 if self-reported diagnosis (DIQ010) or diabetes medication
-                (DIQ050 insulin / DIQ070 pills) or valid fasting glucose >= 126 mg/dL;
-                0 if valid fasting glucose < 126 and none of the above; otherwise missing.
-                Only participants in the fasting subsample (WTSAF2YR > 0) can get a 0.
+    dm_label  = main diabetes label, comparable with STEPS and DHS (fasting glucose).
+                Defined ONLY for the fasting subsample (WTSAF2YR > 0), for positives
+                and negatives alike: 1 if fasting glucose >= 126 mg/dL or self-reported
+                diagnosis (DIQ010) or diabetes medication (DIQ050 / DIQ070), else 0.
+                Everyone outside the fasting subsample gets missing. (Labelling
+                diagnosed people outside the subsample but not undiagnosed ones would
+                over-represent positives.)
+    dm_label_a1c = sensitivity label for (almost) everyone examined: 1 if HbA1c >= 6.5%
+                or fasting glucose >= 126 or diagnosed or on medication; 0 if HbA1c
+                was measured and none of these apply. Not available in STEPS/DHS.
     htn_label = 1 if mean SBP >= 140 or mean DBP >= 90 or taking prescribed BP
                 medicine (BPQ050A); 0 if measured below both thresholds and not on
                 medicine; otherwise missing.
@@ -39,6 +45,7 @@ DEFAULT_OUT = ROOT / "data" / "processed"
 
 AGE_MIN, AGE_MAX = 18, 69
 FPG_DIABETES = 126.0  # mg/dL
+HBA1C_DIABETES = 6.5  # %
 SBP_HTN, DBP_HTN = 140.0, 90.0
 
 # Columns needed from each component (missing ones become NaN with a warning).
@@ -83,7 +90,7 @@ OUTPUT_COLUMNS = [
     # helpers for feature engineering
     "height_cm", "weight_kg",
     # labels (never use as features for their own task)
-    "dm_label", "dm_label_source", "htn_label", "htn_label_source",
+    "dm_label", "dm_label_source", "dm_label_a1c", "htn_label", "htn_label_source",
     # lab values kept for checks / sensitivity analyses only, not predictors
     "fasting_glucose_mgdl", "hba1c_pct",
 ]
@@ -136,6 +143,7 @@ def _mean_reading(df: pd.DataFrame, prefix: str, zero_is_missing: bool) -> pd.Se
 
 def _physical_activity(df: pd.DataFrame) -> pd.Series:
     total = pd.Series(0.0, index=df.index)
+    minutes = pd.Series(0.0, index=df.index)  # minutes per week
     for yes, days, mins, met in PA_DOMAINS:
         d = df[days].where(df[days].between(1, 7))
         m = df[mins].where(df[mins].between(1, 1440))
@@ -144,7 +152,9 @@ def _physical_activity(df: pd.DataFrame) -> pd.Series:
         active = df[yes] == 1
         domain[active] = (d * m * met)[active]
         total = total + domain  # any unknown domain makes the total unknown
-    return total
+        minutes = minutes + (domain / met)
+    # GPAQ cleaning rule: more than 16 hours of activity per day is implausible.
+    return total.mask(minutes / 7 > 960)
 
 
 def _alcohol_current(df: pd.DataFrame) -> pd.Series:
@@ -227,19 +237,29 @@ def harmonize(raw: pd.DataFrame, n_cycles: int) -> tuple[pd.DataFrame, dict]:
     out["fasting_weight"] = df["WTSAF2YR"].where(fasting_ok) / n_cycles
     out["hba1c_pct"] = df["LBXGH"]
 
-    # Diabetes label
+    # Diabetes labels. Positives and negatives must come from the same measured
+    # group, otherwise diagnosed people are over-represented (selection bias).
     dm_med = (df["DIQ050"] == 1) | (df["DIQ070"] == 1)
-    src = pd.Series(pd.NA, index=df.index, dtype="object")
-    src[fpg.notna()] = "fasting_glucose"
-    src[fpg >= FPG_DIABETES] = "fasting_glucose"
-    src[dm_med] = "medication"
-    src[dm_dx == 1] = "self_report"
-    dm = pd.Series(np.nan, index=df.index)
-    dm[(fpg < FPG_DIABETES) & (dm_dx != 1) & ~dm_med] = 0
-    dm[(fpg >= FPG_DIABETES) | (dm_dx == 1) | dm_med] = 1
-    src[dm.isna()] = pd.NA
-    out["dm_label"] = dm
-    out["dm_label_source"] = src
+    diagnosed = (dm_dx == 1) | dm_med
+    unclear_dx = ~diagnosed & dm_dx.isna()  # refused / don't know: status unclear
+
+    def _label(measured: pd.Series, high: pd.Series, lab_name: str):
+        lab = pd.Series(np.nan, index=df.index)
+        lab[measured] = 0.0
+        lab[measured & (high | diagnosed)] = 1.0
+        lab[measured & unclear_dx & ~high] = np.nan
+        src = pd.Series(pd.NA, index=df.index, dtype="object")
+        src[lab.notna()] = lab_name
+        src[lab.notna() & dm_med & ~high] = "medication"
+        src[lab.notna() & (dm_dx == 1) & ~high] = "self_report"
+        return lab, src
+
+    out["dm_label"], out["dm_label_source"] = _label(
+        fpg.notna(), fpg >= FPG_DIABETES, "fasting_glucose")
+    a1c = df["LBXGH"]
+    a1c_measured = a1c.notna() | fpg.notna()
+    a1c_high = (a1c >= HBA1C_DIABETES) | (fpg >= FPG_DIABETES)
+    out["dm_label_a1c"], _ = _label(a1c_measured, a1c_high, "lab")
 
     # Hypertension label
     sbp, dbp = out["sbp"], out["dbp"]
@@ -256,6 +276,7 @@ def harmonize(raw: pd.DataFrame, n_cycles: int) -> tuple[pd.DataFrame, dict]:
 
     log["final_rows"] = int(len(out))
     log["dm_label_available"] = int(out["dm_label"].notna().sum())
+    log["dm_label_a1c_available"] = int(out["dm_label_a1c"].notna().sum())
     log["htn_label_available"] = int(out["htn_label"].notna().sum())
     return out[OUTPUT_COLUMNS].reset_index(drop=True), log
 
@@ -272,6 +293,8 @@ def summarize(df: pd.DataFrame) -> pd.DataFrame:
         "rows": g.size(),
         "dm_labelled": g["dm_label"].count(),
         "dm_prevalence": g["dm_label"].mean().round(3),
+        "dm_a1c_labelled": g["dm_label_a1c"].count(),
+        "dm_a1c_prevalence": g["dm_label_a1c"].mean().round(3),
         "htn_labelled": g["htn_label"].count(),
         "htn_prevalence": g["htn_label"].mean().round(3),
     })
