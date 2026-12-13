@@ -21,19 +21,34 @@ Because instruments are shared, feature definitions, units and outcome definitio
 be matched on their meaning, which addresses the main failure of the earlier
 US/Bangladesh attempt (only 3 loosely matching columns).
 
-## 2. Prediction task
+## 2. Prediction tasks
 
-**Pre-screening for diabetes in adults, using only information available before a
-blood test.**
+The thesis is not limited to diabetes. The same pipeline supports two outcomes, and the
+thesis can use both or keep whichever proves feasible.
 
-- **Label (same rule in every dataset):** diabetes = 1 if measured fasting plasma
-  glucose >= 126 mg/dL (7.0 mmol/L), **or** self-reported diagnosis by a health
-  worker, **or** currently taking diabetes medication. Otherwise 0.
-- **Glucose and HbA1c are used only to build the label, never as predictors.** This
-  avoids the leakage and circularity issue noted in the handover.
-- This captures both diagnosed and undiagnosed diabetes, which is the clinically useful
-  screening target in low-resource settings.
-- It is cross-sectional (current status), not future onset.
+**Pre-screening in adults, using only information available before a blood test or
+clinical diagnosis.** Both labels are cross-sectional (current status), not future onset.
+
+### Task A: diabetes
+
+- **Label (same rule in every dataset):** 1 if measured fasting plasma glucose
+  >= 126 mg/dL (7.0 mmol/L), **or** self-reported diagnosis by a health worker, **or**
+  currently taking diabetes medication. Otherwise 0.
+- Glucose and HbA1c build the label only, never predictors. This avoids the leakage
+  and circularity issue noted in the handover.
+- Captures diagnosed and undiagnosed diabetes.
+
+### Task B: hypertension
+
+- **Label:** 1 if mean measured SBP >= 140 mmHg **or** DBP >= 90 mmHg, **or** currently
+  taking blood pressure medication. Otherwise 0. (A >= 130/80 variant can be a
+  sensitivity analysis.)
+- Measured BP and BP medication build the label, so **they must be removed from the
+  feature set for this task**. Measured glucose and diabetes status can be features here
+  only if they would be known at screening time: decide and document.
+- Hypertension is measured in every STEPS, DHS biomarker and NHANES survey, has higher
+  prevalence than diabetes (less extreme class imbalance) and gives a second check that
+  findings are not specific to one disease.
 
 ## 3. Candidate datasets
 
@@ -46,7 +61,7 @@ blood test.**
 | Bangladesh STEPS 2018 | Bangladesh | Target candidate | Fasting glucose, adults 18-69 | WHO NCD Microdata Repository | Same instrument as other STEPS sources |
 | African STEPS surveys (e.g. Uganda 2023) | Africa | Alternative target | Fasting glucose | WHO NCD Microdata Repository | Keeps the target country open: same pipeline, different target |
 | Diabetes 130-US Hospitals | USA | **Unsuitable as source** | Every record is already a diabetic hospital encounter; outcome is readmission | UCI | Different task; drop from the diabetes-screening pipeline |
-| BD1, BD2 (earlier small datasets) | Bangladesh | Benchmark only, if at all | Unclear | Mendeley / unknown | Small clinical convenience samples, unclear definitions |
+| BD1, BD2 (earlier small datasets) | Bangladesh | Benchmark only, if at all | Unclear | Mendeley / unknown | Small clinical convenience samples; BD1 already used for few-shot transfer by Babel et al. 2025 |
 
 ## 4. Common feature schema (draft)
 
@@ -57,8 +72,8 @@ Tier 1 (expected in all sources):
 | age | years | Restrict all datasets to a shared age range, e.g. 18-69 |
 | sex | 0 = female, 1 = male | |
 | bmi | kg/m^2, from measured height and weight | Not self-reported |
-| sbp, dbp | mmHg, mean of 2nd and 3rd readings | Check reading protocol per survey |
-| hypertension_med | 0/1 | |
+| sbp, dbp | mmHg, mean of 2nd and 3rd readings | Task A only (label for Task B). Check reading protocol per survey |
+| hypertension_med | 0/1 | Task A only |
 | current_smoker | 0/1 | Smoked tobacco; smokeless tobacco as a separate feature where available |
 | urban | 0/1 | |
 | education | 0 none, 1 primary, 2 secondary, 3 higher | Map national systems to these 4 levels |
@@ -73,7 +88,7 @@ Tier 2 (STEPS + NHANES, partly DHS):
 | alcohol_current | |
 
 Every row also keeps: `dataset_id`, `country_id`, `survey_year`, `survey_weight`,
-`label_source` (fasting glucose / random glucose / self-report / medication).
+`label_source` (fasting glucose / random glucose / self-report / medication) for each task.
 
 ## 5. Build steps
 
@@ -88,15 +103,58 @@ Every row also keeps: `dataset_id`, `country_id`, `survey_year`, `survey_weight`
 5. Pool only datasets that pass, keeping the identifiers above. Keep each source
    available on its own for single-source baselines.
 
-## 6. Rules for this public repository
+## 7. Related work and novelty
+
+Source: a Consensus literature search run on 13 Dec 2026 (AI-generated summary). Every
+paper below must be read in full before it is cited in the thesis.
+
+**Closest existing transfer work**
+
+- **Babel et al. 2025, Medicina** (doi:10.3390/medicina62010007): few-shot transfer (MLP)
+  across Bangladesh (n=5,288, the earlier BD1 dataset), Iraq (n=662) and Pima (n=768),
+  using age, BMI, mean arterial pressure and **plasma glucose**, fine-tuning on 1-20% of
+  target labels. **Consequence: BD1-based few-shot transfer is no longer novel**, so
+  BD1 is dropped from the plan (benchmark at most).
+- **White et al. 2024, Diabetes Obes Metab** (doi:10.1111/dom.15587): UK Biobank retinal
+  image model validated in Kenya (n=301). Images, not tabular survey data; no adaptation.
+
+**Target-only work on the same data families (useful baselines, not transfer)**
+
+- WHO STEPS: Bisong et al. 2024 (57 LMICs, hypertension), Arage et al. 2026 (14 LLMICs,
+  hypertension), Kezimbira et al. 2025 (Uganda STEPS 2023), Ng'ambi et al. 2026
+  (12 African countries, CVD risk).
+- DHS: Islam et al. 2022 (Bangladesh, Nepal, India pooled, hypertension), Kibria et al.
+  2026 (BDHS 2022, diabetes and hypertension), Chandra et al. 2026 (BDHS 2022,
+  hypertension; recall only 0.07).
+- Boutilier et al. 2021 (India): locally trained models beat retrained US/UK risk scores.
+
+**Gap this thesis targets.** In that search, no study transfers a tabular model trained
+on high-income survey data (NHANES, UK Biobank) to a WHO STEPS or DHS target for diabetes
+or hypertension, and none compares multi-source transfer against target-only and
+single-source baselines under controlled target-label budgets. Scoping reviews (Sasu et
+al. 2026; Birdi et al. 2024) call for work on model transferability in LMICs.
+
+**How this thesis differs from Babel et al. 2025**
+
+1. Population-representative surveys with harmonised instruments, not small clinical
+   convenience samples.
+2. Pre-screening without glucose as a predictor (they use plasma glucose as an input).
+3. Multiple sources curated by an explicit compatibility audit, compared with each
+   single source.
+4. Ensemble and adaptive model/strategy selection, not one MLP.
+5. Two outcomes (diabetes and hypertension).
+6. Leakage-safe held-out target test set and repeated label-budget runs.
+
+## 8. Rules for this public repository
 
 DHS and STEPS terms do not allow redistributing the data. Only code, schemas,
 variable mappings and aggregate statistics go into git. Raw and processed data stay in
 `data/` (already ignored by `.gitignore`).
 
-## 7. Open questions for the supervisor
+## 9. Open questions for the supervisor
 
-- Is pre-screening (no lab values as predictors) the agreed task?
+- Is pre-screening (no lab values as predictors) the agreed task, with diabetes and
+  hypertension as the two outcomes?
 - Is Bangladesh the target, or should the target be chosen from the STEPS family?
 - Are STEPS access conditions (publication sharing, co-authorship offer) acceptable for
   a master's thesis?
