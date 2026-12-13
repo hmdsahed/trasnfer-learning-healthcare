@@ -103,7 +103,7 @@ Every row also keeps: `dataset_id`, `country_id`, `survey_year`, `survey_weight`
 5. Pool only datasets that pass, keeping the identifiers above. Keep each source
    available on its own for single-source baselines.
 
-## 7. Related work and novelty
+## 6. Related work and novelty
 
 Source: a Consensus literature search run on 13 Dec 2026 (AI-generated summary). Every
 paper below must be read in full before it is cited in the thesis.
@@ -145,13 +145,13 @@ al. 2026; Birdi et al. 2024) call for work on model transferability in LMICs.
 5. Two outcomes (diabetes and hypertension).
 6. Leakage-safe held-out target test set and repeated label-budget runs.
 
-## 8. Rules for this public repository
+## 7. Rules for this public repository
 
 DHS and STEPS terms do not allow redistributing the data. Only code, schemas,
 variable mappings and aggregate statistics go into git. Raw and processed data stay in
 `data/` (already ignored by `.gitignore`).
 
-## 9. Open questions for the supervisor
+## 8. Open questions for the supervisor
 
 - Is pre-screening (no lab values as predictors) the agreed task, with diabetes and
   hypertension as the two outcomes?
