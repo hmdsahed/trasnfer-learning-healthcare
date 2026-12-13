@@ -64,19 +64,43 @@ def test_zero_diastolic_is_missing():
 
 def test_diabetes_label():
     df, _ = run([
-        person(1),                                  # normal glucose -> 0
-        person(2, LBXGLU=130.0),                    # high glucose -> 1
-        person(3, DIQ010=1, LBXGLU=NAN, WTSAF2YR=NAN),  # self-report, no lab -> 1
-        person(4, LBXGLU=NAN, WTSAF2YR=NAN),        # no lab, not diagnosed -> missing
-        person(5, LBXGLU=90.0, WTSAF2YR=0.0),       # did not meet fasting rule -> missing
-        person(6, DIQ010=3, DIQ070=1),              # borderline on pills -> 1
+        person(1),                                      # normal glucose -> 0
+        person(2, LBXGLU=130.0),                        # high glucose -> 1
+        person(3, DIQ010=1, LBXGLU=NAN, WTSAF2YR=NAN),  # diagnosed, not fasting -> missing
+        person(4, LBXGLU=NAN, WTSAF2YR=NAN),            # not fasting, not diagnosed -> missing
+        person(5, LBXGLU=90.0, WTSAF2YR=0.0),           # did not meet fasting rule -> missing
+        person(6, DIQ010=3, DIQ070=1),                  # borderline on pills -> 1
+        person(7, DIQ010=1),                            # diagnosed, normal fasting glucose -> 1
+        person(8, DIQ010=9),                            # don't know, normal glucose -> missing
     ])
     assert df.loc[1, "dm_label"] == 0
     assert df.loc[2, "dm_label"] == 1 and df.loc[2, "dm_label_source"] == "fasting_glucose"
-    assert df.loc[3, "dm_label"] == 1 and df.loc[3, "dm_label_source"] == "self_report"
-    assert np.isnan(df.loc[4, "dm_label"]) and pd.isna(df.loc[4, "dm_label_source"])
+    assert np.isnan(df.loc[3, "dm_label"]) and pd.isna(df.loc[3, "dm_label_source"])
+    assert np.isnan(df.loc[4, "dm_label"])
     assert np.isnan(df.loc[5, "dm_label"]) and np.isnan(df.loc[5, "fasting_glucose_mgdl"])
     assert df.loc[6, "dm_label"] == 1 and df.loc[6, "dm_label_source"] == "medication"
+    assert df.loc[7, "dm_label"] == 1 and df.loc[7, "dm_label_source"] == "self_report"
+    assert np.isnan(df.loc[8, "dm_label"])
+
+
+def test_no_positives_outside_measured_group():
+    """Regression test: diagnosed people outside the fasting subsample must not be labelled."""
+    rows = [person(i, LBXGLU=NAN, WTSAF2YR=NAN, DIQ010=1 if i % 2 else 2) for i in range(1, 11)]
+    rows += [person(i) for i in range(11, 21)]
+    df, _ = run(rows)
+    assert df["dm_label"].notna().sum() == 10
+    assert df["dm_label"].mean() == 0
+
+
+def test_diabetes_label_a1c():
+    df, _ = run([
+        person(1, LBXGLU=NAN, WTSAF2YR=NAN, LBXGH=5.4),           # not fasting, A1c normal -> 0
+        person(2, LBXGLU=NAN, WTSAF2YR=NAN, LBXGH=7.0),           # A1c high -> 1
+        person(3, DIQ010=1, LBXGLU=NAN, WTSAF2YR=NAN, LBXGH=6.0), # diagnosed, A1c measured -> 1
+        person(4, LBXGLU=NAN, WTSAF2YR=NAN, LBXGH=NAN),           # no lab at all -> missing
+        person(5, LBXGLU=140.0, LBXGH=6.0),                       # high fasting glucose -> 1
+    ])
+    assert list(df["dm_label_a1c"].fillna(-1)) == [0, 1, 1, -1, 1]
 
 
 def test_hypertension_label():
@@ -96,6 +120,7 @@ def test_hypertension_label():
 
 def test_physical_activity_and_alcohol():
     df, _ = run([
+        person(7, PAQ605=1, PAQ610=7, PAD615=840, PAQ620=1, PAQ625=7, PAD630=840),  # 28 h/day -> missing
         person(1),                                   # 5 days * 30 min * 4 MET = 600
         person(2, PAQ640=99),                        # don't know -> missing
         person(3, ALQ111=NAN, ALQ121=NAN, ALQ101=1, ALQ120Q=2, ALQ120U=1),  # 104/yr -> 1
@@ -110,6 +135,7 @@ def test_physical_activity_and_alcohol():
     assert df.loc[4, "alcohol_current"] == 0
     assert df.loc[5, "alcohol_current"] == 0
     assert df.loc[6, "alcohol_current"] == 0
+    assert np.isnan(df.loc[7, "physical_activity_met_min"])
 
 
 def test_build_from_files(tmp_path):

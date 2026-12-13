@@ -69,9 +69,17 @@ Adds up to **3 features**: 11 for diabetes, 8-9 for hypertension.
   in 2017-18 (ALQ121) from 2011-16 (ALQ120Q/U); STEPS asks about the past 30 days.
 - `physical_activity_met_min`: GPAQ scoring, MET 8 vigorous, 4 moderate and transport.
   Any domain with refused/don't know makes the total missing.
-- `dm_label`: fasting glucose counts only when WTSAF2YR > 0 (met the 8-24 h fast). A
-  0 needs a valid fasting glucose, so most non-fasting-subsample participants have no
-  diabetes label. Use `fasting_weight` for weighted estimates on that subset.
+- `dm_label`: defined only for the fasting subsample (WTSAF2YR > 0, met the 8-24 h
+  fast), for positives and negatives alike, so it is comparable with STEPS/DHS fasting
+  glucose. An earlier version also labelled diagnosed people outside the subsample,
+  which pushed prevalence to 24-30% (selection bias); fixed. Use `fasting_weight` for
+  weighted estimates. First real run: 8,160 labelled, 15.8% unweighted, 10-14%
+  weighted by cycle.
+- `dm_label_a1c`: sensitivity label for nearly everyone examined (HbA1c >= 6.5% or
+  fasting glucose >= 126 or diagnosed or on medication). STEPS and DHS have no HbA1c,
+  so it is for NHANES-only analyses.
+- `physical_activity_met_min`: set to missing when total activity exceeds 16 h/day
+  (GPAQ cleaning rule).
 - `survey_weight` = WTMEC2YR / number of cycles combined.
 - To verify against real data: glucose comparability across 2011-2018 cycles, and that
   the PAQ variable names are unchanged in 2011-2016.
