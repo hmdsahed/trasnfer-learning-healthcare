@@ -15,7 +15,7 @@ def person(pid, **kw):
         "sex": 2, "age": 50, "edu": 3, "HE_ht": 160.0, "HE_wt": 60.0, "HE_BMI": 23.4,
         "HE_wc": 80.0, "HE_sbp": 118.0, "HE_dbp": 76.0, "HE_glu": 95.0, "HE_HbA1c": 5.5,
         "HE_fst": 12.0, "DE1_dg": 0, "DE1_31": 8, "DE1_32": 8, "DI1_dg": 0, "DI1_2": 8,
-        "BS3_1": 8, "BD1_11": 4, "LW_pr": NAN,
+        "BS3_1": 8, "BD1_11": 4, "HE_prg": 0,
         # 3 days x 40 min walking/cycling only
         "BE3_71": 2, "BE3_72": NAN, "BE3_73": NAN, "BE3_74": NAN,
         "BE3_75": 2, "BE3_76": NAN, "BE3_77": NAN, "BE3_78": NAN,
@@ -37,7 +37,7 @@ def test_exclusions_and_schema():
         person(1),
         person(2, wt_itvex=0.0),   # not examined
         person(3, age=15),
-        person(4, LW_pr=1),        # pregnant
+        person(4, HE_prg=1),       # pregnant
     ])
     assert list(df.index) == ["A000001"]
     assert sorted(df.reset_index().columns) == sorted(OUTPUT_COLUMNS)
@@ -76,6 +76,17 @@ def test_same_label_rules_as_nhanes():
     htn = df["htn_label"]
     assert htn["A000001"] == 0 and htn["A000006"] == 1 and htn["A000007"] == 1
     assert np.isnan(htn["A000008"])
+
+
+def test_activity_domains_use_correct_met():
+    df, _ = run([
+        person(1, BE3_91=2, BE3_75=1, BE3_76=2, BE3_77=1, BE3_78=0),   # vigorous leisure 2 x 60 min
+        person(2, BE3_91=2, BE3_81=1, BE3_82=2, BE3_83=1, BE3_84=0),   # moderate work 2 x 60 min
+        person(3, BE3_91=9, BE3_92=9, BE3_93=99, BE3_94=99),          # don't know -> missing
+    ])
+    assert df.loc["A000001", "physical_activity_met_min"] == 2 * 60 * 8
+    assert df.loc["A000002", "physical_activity_met_min"] == 2 * 60 * 4
+    assert np.isnan(df.loc["A000003", "physical_activity_met_min"])
 
 
 def test_missing_activity_variables_give_nan():
