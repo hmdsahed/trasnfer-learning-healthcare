@@ -83,6 +83,9 @@ Raw data is not stored in this repository. Download steps for every source are i
 
 - **NHANES** (automatic): `python -m src.data.download_nhanes`, then
   `python -m src.data.nhanes` to build `data/processed/nhanes_harmonized.csv`
+- **KNHANES** (manual, free registration): put the files in `data/raw/knhanes/`, then
+  `python -m src.data.knhanes --check` and `python -m src.data.knhanes`.
+  In Colab: [notebook 2](https://colab.research.google.com/github/hmdsahed/trasnfer-learning-healthcare/blob/main/notebooks/02_knhanes_setup.ipynb).
 - **DHS** and **WHO STEPS** (manual, registration needed): put the files in
   `data/raw/dhs/<country>_<year>/` and `data/raw/steps/<country>_<year>/`.
 
