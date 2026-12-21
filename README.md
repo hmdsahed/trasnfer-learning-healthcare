@@ -24,7 +24,7 @@ screening/decision support, not a replacement for clinical diagnosis.
 | Task type (pre-screening vs existing-diagnosis classification) | Open |
 | Common feature schema | Open |
 | Transfer / ensemble / adaptive methods | Open |
-| Experiments and results | None yet |
+| Experiments and results | First NHANES ↔ KNHANES baselines (`docs/results_v0_baselines.md`) |
 
 ## Planned workflow
 
@@ -65,7 +65,9 @@ docs/              dataset audit, decisions, notes
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/hmdsahed/trasnfer-learning-healthcare/blob/main/notebooks/01_nhanes_setup.ipynb)
 
-Click the badge, then **Runtime → Run all**. The notebook downloads NHANES and builds the
+Click the badge, then **Runtime → Run all**. Then, in order:
+[notebook 2](https://colab.research.google.com/github/hmdsahed/trasnfer-learning-healthcare/blob/main/notebooks/02_knhanes_setup.ipynb) (KNHANES) and
+[notebook 3](https://colab.research.google.com/github/hmdsahed/trasnfer-learning-healthcare/blob/main/notebooks/03_baselines.ipynb) (transfer baselines). The notebook downloads NHANES and builds the
 harmonised table with the diabetes and hypertension labels.
 
 ## Setup (own computer)
@@ -75,6 +77,15 @@ python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 ```
+
+## Experiments
+
+```bash
+python -m src.experiments.run_baselines --source data/processed/nhanes_harmonized.csv \
+    --target data/processed/knhanes_harmonized.csv --task dm --out results/us_to_kr_dm
+```
+
+Splits and label budgets: `src/evaluation/splits.py`. Strategies: `src/transfer/strategies.py`.
 
 ## Data
 
