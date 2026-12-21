@@ -86,25 +86,30 @@ Adds up to **3 features**: 11 for diabetes, 8-9 for hypertension.
 
 ## KNHANES (South Korea) implementation notes (`src/data/knhanes.py`)
 
-Variable names come from published KNHANES studies, not the codebook (login needed).
-Run `python -m src.data.knhanes --check` and compare with each year's codebook.
+Checked against the real 2016-2024 files (HN16_ALL to HN24_ALL, SAS): every variable
+below exists in all nine years with the same codes. `python -m src.data.knhanes --check`
+repeats this check on any new year.
 
 | Feature | KNHANES variable | Coding used | Difference from NHANES |
 | --- | --- | --- | --- |
 | age, sex | age, sex | sex 1 male, 2 female | none |
-| education | edu | 1 elementary or less -> 1, 2 middle -> 2, 3 high -> 2, 4 college+ -> 3 | Korean school system; "middle school" grouped with secondary |
-| bmi, height, weight, waist | HE_BMI, HE_ht, HE_wt, HE_wc | as measured | none expected; check waist protocol |
-| sbp, dbp | HE_sbp, HE_dbp | already mean of 2nd and 3rd readings | same averaging; device may differ by year, verify |
-| bp_med | DI1_2 (VERIFY codes) | 1-4 taking -> 1; 5 not taking, 8 not applicable -> 0 | NHANES asks "now taking prescribed medicine" (yes/no); KNHANES asks frequency |
-| diabetes_diagnosed | DE1_dg | 0/1 | none |
-| dm medication | DE1_31 insulin, DE1_32 oral | 1 = yes | none |
-| current_smoker | BS3_1 (VERIFY) | 1 daily, 2 sometimes -> 1; 3 former, 8 never -> 0 | same concept (cigarettes) |
-| alcohol_current | BD1_11 (VERIFY) | at least monthly in past year -> 1 | same definition as NHANES |
-| physical_activity_met_min | BE3_71-BE3_94 (VERIFY names) | GPAQ: hours + minutes per day, MET 8/4 | KNHANES uses GPAQ from 2014; NHANES uses GPAQ-style items. Missing names leave it NaN |
-| fasting glucose | HE_glu, valid if HE_fst >= 8 h | mg/dL | NHANES uses a fasting subsample with its own weight; KNHANES asks everyone to fast, so far more people get `dm_label` |
+| education | edu (recoded education) | 1 elementary or less -> 1, 2 middle -> 2, 3 high -> 2, 4 college+ -> 3 | Korean school system; "middle school" grouped with secondary |
+| bmi, height, weight, waist | HE_BMI, HE_ht, HE_wt, HE_wc | as measured | none expected |
+| sbp, dbp | HE_sbp, HE_dbp | final BP = mean of 2nd and 3rd readings | same averaging |
+| bp_med | DI1_2 | 1-4 taking (daily to < 15 days a month) -> 1; 5 not taking, 8 not applicable (no diagnosis) -> 0; 9 -> missing | NHANES asks yes/no; KNHANES asks frequency |
+| diabetes_diagnosed | DE1_dg | 0/1; 8 (not applicable, age 18) and 9 -> missing | 18-year-olds get the youth questionnaire, so their diagnosis is missing |
+| dm medication | DE1_31 insulin, DE1_32 oral | 1 = yes; 8 = not diagnosed | none |
+| current_smoker | BS3_1 | 1 daily, 2 sometimes -> 1; 3 former, 8 never -> 0; 9 -> missing | same concept (cigarettes) |
+| alcohol_current | BD1_11 | 3-6 (monthly or more) -> 1; 1, 2, 8 (never drank) -> 0; 9 -> missing | same definition as NHANES |
+| physical_activity_met_min | BE3_71-74 vigorous work (8), BE3_75-78 vigorous leisure (8), BE3_81-84 moderate work (4), BE3_85-88 moderate leisure (4), BE3_91-94 transport (4) | GPAQ: days x (hours x 60 + minutes) x MET | KNHANES uses GPAQ; NHANES uses GPAQ-style items |
+| fasting glucose | HE_glu, valid if HE_fst >= 8 h | mg/dL | NHANES fasts only a subsample; in KNHANES about 95% get `dm_label` |
 | HbA1c | HE_HbA1c | % | none |
-| pregnancy exclusion | LW_pr (VERIFY, optional) | 1 = pregnant | skipped if the variable is absent |
+| pregnancy exclusion | HE_prg | 1 = pregnant now | (LW_pr is "ever pregnant", not used) |
 | weights | wt_itvex, kstrata, psu | weight / number of years | no separate fasting weight; `fasting_weight` = survey weight for fasted people |
 
 The label rules are shared code (`src/harmonization/labels.py`), so both datasets use
 exactly the same definitions.
+
+First real run (2016-2024): 43,497 adults aged 18-69, `dm_label` for 41,087,
+`htn_label` for 43,044. Diabetes 9-13% unweighted (8-12% weighted), hypertension
+25-28% (22-25% weighted), both rising slightly over time.

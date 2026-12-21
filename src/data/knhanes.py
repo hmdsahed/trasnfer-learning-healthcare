@@ -12,10 +12,10 @@ Output: ``data/processed/knhanes_harmonized.csv`` with exactly the same columns 
 label rules as NHANES (src/harmonization/labels.py). KNHANES is a separate domain
 (dataset_id = "knhanes", country_id = "KOR"); it is never pooled with NHANES here.
 
-IMPORTANT: variable names and codes below come from published KNHANES papers and the
-survey's documented conventions, not from the codebook itself (the KNHANES site needs a
-login). Run with ``--check`` first, and compare against the yearly codebook
-(이용지침서) before trusting the output. Items marked VERIFY are the least certain.
+Variable names, labels and codes were checked against the real 2016-2024 files
+(HN16_ALL-HN24_ALL, SAS): every variable below is present in all nine years with the
+codes listed. Still run ``--check`` on new years, since KNHANES renames items now and
+then.
 """
 
 from __future__ import annotations
@@ -63,24 +63,26 @@ VARIABLES = {
     "DE1_31": "insulin: 0 no, 1 yes, 8 not applicable",
     "DE1_32": "oral diabetes medicine: 0 no, 1 yes, 8 not applicable",
     "DI1_dg": "doctor-diagnosed hypertension: 0 no, 1 yes",
-    "DI1_2": "BP medicine: 1-4 taking (daily to <15 days/month), 5 not taking, 8 not applicable  VERIFY",
-    "BS3_1": "current smoking: 1 daily, 2 sometimes, 3 former, 8 never  VERIFY",
-    "BD1_11": "drinking frequency past year: 1 none, 2 <monthly, 3 monthly, 4 2-4/month, 5 2-3/week, 6 4+/week, 8 never drank  VERIFY",
-    "LW_pr": "currently pregnant: 1 yes  VERIFY (optional)",
+    "DI1_2": "BP medicine: 1-4 taking (daily to <15 days/month), 5 not taking, 8 not applicable",
+    "BS3_1": "current smoking: 1 daily, 2 sometimes, 3 former, 8 never smoked, 9 don't know",
+    "BD1_11": "drinking frequency past year: 1 none, 2 <monthly, 3 monthly, 4 2-4/month, 5 2-3/week, 6 4+/week, 8 never drank, 9 don't know",
+    "HE_prg": "pregnant now: 1 yes, 0 no, 8 not applicable (men)",
 }
 
-# GPAQ physical activity (2014 onwards): (yes/no, days/week, hours/day, minutes/day, MET).
-# VERIFY: these names are the least certain; missing ones leave activity as NaN.
+# GPAQ physical activity: (yes/no, days/week, hours/day, minutes/day, MET).
+# Labels in the files: 71 일_고강도, 75 여가_고강도, 81 일_중강도, 85 여가_중강도, 91 장소이동.
+# Codes: yes 1 / no 2, 8 / 88 not applicable, 9 / 99 don't know.
 PA_DOMAINS = [
     ("BE3_71", "BE3_72", "BE3_73", "BE3_74", 8.0),  # vigorous work
-    ("BE3_75", "BE3_76", "BE3_77", "BE3_78", 4.0),  # moderate work
-    ("BE3_81", "BE3_82", "BE3_83", "BE3_84", 8.0),  # vigorous leisure
+    ("BE3_75", "BE3_76", "BE3_77", "BE3_78", 8.0),  # vigorous leisure
+    ("BE3_81", "BE3_82", "BE3_83", "BE3_84", 4.0),  # moderate work
     ("BE3_85", "BE3_86", "BE3_87", "BE3_88", 4.0),  # moderate leisure
     ("BE3_91", "BE3_92", "BE3_93", "BE3_94", 4.0),  # walk / cycle for transport
 ]
 PA_VARIABLES = [v for dom in PA_DOMAINS for v in dom[:4]]
 
-# edu -> 0 none, 1 primary, 2 secondary, 3 higher ("elementary or less" maps to primary,
+# edu (education, recoded): 1 elementary or less, 2 middle, 3 high, 4 college or more
+# -> 0 none, 1 primary, 2 secondary, 3 higher ("elementary or less" maps to primary,
 # as in NHANES).
 EDUCATION_MAP = {1: 1, 2: 2, 3: 2, 4: 3}
 
@@ -146,7 +148,7 @@ def harmonize(raw: pd.DataFrame, n_years: int) -> tuple[pd.DataFrame, dict]:
     log["interview_and_exam"] = int(len(df))
     df = df[df["age"].between(AGE_MIN, AGE_MAX)]
     log[f"age_{AGE_MIN}_{AGE_MAX}"] = int(len(df))
-    df = df[df["LW_pr"] != 1]
+    df = df[df["HE_prg"] != 1]
     log["not_pregnant"] = int(len(df))
 
     out = pd.DataFrame(index=df.index)

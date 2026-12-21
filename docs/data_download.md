@@ -31,11 +31,12 @@ Menu names below are translations and may differ slightly.
 3. Read and accept the **data use pledge** (no re-identification, no redistribution);
    give "master's thesis research" as the purpose.
 4. For each year, download the **basic integrated file** (기본DB, file name
-   `HNyy_ALL`, e.g. `HN19_ALL`) in **SAS** or **SPSS** format. Also download that year's
+   `HNyy_ALL`, e.g. `HN19_ALL`) in **SAS** or **SPSS** format. A SAS zip such as
+   `HN19_ALLSAS.zip` holds one file, `hn19_all.sas7bdat` (lowercase is fine). Also download that year's
    **user guide / codebook** (이용지침서): it lists every variable.
-5. Suggested years: 2016-2021 (about 7,000-8,000 people per year). 2020 had a lower
-   response because of COVID-19; the loader keeps `survey_year`, so years can be
-   dropped later.
+5. Years used so far: 2016-2024 (about 6,300-8,150 people per year, 43,497 adults
+   aged 18-69 after exclusions). 2020-2021 had lower response because of COVID-19; the
+   loader keeps `survey_year`, so years can be dropped later.
 6. Unzip and put the files, unrenamed, in:
 
 ```text
