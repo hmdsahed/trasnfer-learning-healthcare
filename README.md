@@ -19,12 +19,12 @@ screening/decision support, not a replacement for clinical diagnosis.
 | Item | Status |
 | --- | --- |
 | Research direction and working title | Set |
-| Target domain/country | Open |
+| Target domain/country | Bangladesh (DHS 2017-18 biomarker module, `src/data/bdhs.py`) |
 | Source datasets | Open (candidates listed in `docs/dataset_audit.md`) |
 | Task type (pre-screening vs existing-diagnosis classification) | Open |
 | Common feature schema | Open |
 | Transfer / ensemble / adaptive methods | Open |
-| Experiments and results | First NHANES ↔ KNHANES baselines (`docs/results_v0_baselines.md`) |
+| Experiments and results | NHANES ↔ KNHANES baselines (`docs/results_v0_baselines.md`); US/Korea → Bangladesh (`docs/results_v1_bangladesh.md`) |
 
 ## Planned workflow
 
@@ -67,7 +67,8 @@ docs/              dataset audit, decisions, notes
 
 Click the badge, then **Runtime → Run all**. Then, in order:
 [notebook 2](https://colab.research.google.com/github/hmdsahed/trasnfer-learning-healthcare/blob/main/notebooks/02_knhanes_setup.ipynb) (KNHANES) and
-[notebook 3](https://colab.research.google.com/github/hmdsahed/trasnfer-learning-healthcare/blob/main/notebooks/03_baselines.ipynb) (transfer baselines). The notebook downloads NHANES and builds the
+[notebook 3](https://colab.research.google.com/github/hmdsahed/trasnfer-learning-healthcare/blob/main/notebooks/03_baselines.ipynb) (transfer baselines), then
+[notebook 4](https://colab.research.google.com/github/hmdsahed/trasnfer-learning-healthcare/blob/main/notebooks/04_bangladesh_transfer.ipynb) (Bangladesh target). Notebook 1 downloads NHANES and builds the
 harmonised table with the diabetes and hypertension labels.
 
 ## Setup (own computer)

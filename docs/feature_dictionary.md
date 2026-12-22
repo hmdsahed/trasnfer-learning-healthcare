@@ -113,3 +113,35 @@ exactly the same definitions.
 First real run (2016-2024): 43,497 adults aged 18-69, `dm_label` for 41,087,
 `htn_label` for 43,044. Diabetes 9-13% unweighted (8-12% weighted), hypertension
 25-28% (22-25% weighted), both rising slightly over time.
+
+## Bangladesh DHS 2017-18 implementation notes (`src/data/bdhs.py`)
+
+Checked against the real Household Member Recode (`BDPR7RFL.DTA`): variable labels,
+value labels and the distribution of every code.
+
+**Who was measured.** DHS picked about one in four households for the adult biomarker
+module (`shelig` = 1; 5,198 of 19,457 households). Every member aged 18+ in those
+households was eligible (14,706 people, the only rows with `sb310` filled). 13,134
+agreed to BP measurement (`sb310` = 1). The loader keeps them, then ages 18-69 and
+not pregnant: **11,922 adults**. Glucose was measured in the same people; it counts as
+fasting only if they had not eaten for 8+ hours (`sb334h` = 1; 97%).
+
+| Feature | DHS variable | Coding used | Difference from NHANES / KNHANES |
+| --- | --- | --- | --- |
+| age, sex | hv105, hv104 | sex 1 male, 2 female | none |
+| education | sb306 | 0 none, 1 primary, 2 secondary, 3 higher | same 4 levels |
+| bmi, height, weight | sbbm (/100), sb304d (/10), sb304c (/10) | 9994-9998 special codes -> missing | none |
+| sbp, dbp | sb315a/b, sb323a/b, sb332a/b | mean of readings 2 and 3, else reading 1; 994-996 -> missing | same averaging |
+| bp_med | sb318a | 1 taking; 0 not taking; never told high BP (sb317b = 0) or BP never checked (sb316 = 0) -> 0 | same concept |
+| diabetes_diagnosed | sb326b | 0/1; glucose never measured (sb325 = 0) or never heard of diabetes (sb324 = 0) -> 0 | same concept |
+| dm medication | sb327a | 1 = taking | insulin and pills in one question |
+| fasting glucose | sb335b | mmol/L x 10 -> mg/dL (x 18.016); 994-996 -> missing; valid if sb334h = 1 | finger-prick point-of-care meter (variable labelled "plasma blood glucose"), not a venous lab assay |
+| current_smoker | none | missing | **not collected**: `sb311c` is "smoked in the last 30 minutes" (a BP pre-check), and the women's tobacco items `v463*` are empty ("na") in this survey; the men's recode was not used |
+| waist, activity, alcohol | none | missing | not collected |
+| HbA1c | none | missing | not collected (`dm_label_a1c` equals `dm_label`) |
+| pregnancy exclusion | sb304b, sb3prg | 1 = pregnant | none |
+| weights | hv005 (/1e6), hv021 PSU, hv022 strata | household weight | DHS gives no separate biomarker weight in the PR file |
+
+First real run: 11,922 adults; `dm_label` for 11,129 (diabetes 10.2%, weighted 10.3%),
+`htn_label` for 11,916 (hypertension 25.8%, weighted 25.1%). In people aged 35+:
+diabetes 14.1%, hypertension 37.2%. Not yet compared with the DHS final report (which also includes ages 70+ and uses survey weights).

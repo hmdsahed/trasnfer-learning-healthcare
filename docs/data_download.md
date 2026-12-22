@@ -60,20 +60,22 @@ The pledge forbids redistribution, so KNHANES files and outputs never go into gi
 2. Request access to the countries you need, e.g. Bangladesh (2017-18 Standard DHS) and
    India (NFHS-5, 2019-21). In the project description, describe the thesis and
    mention biomarker data. Approval usually takes 1-2 working days.
-3. Accept the biomarker terms of use, then download the **Stata (.dta)** versions of:
-   - Household Member Recode (PR): age, sex, education, residence, biomarkers
-   - Household Recode (HR)
-   - for Bangladesh 2017-18, the adult biomarker file (`RECH7` inside the PR/biomarker
-     download, verify the file name in the zip)
-4. Unzip into:
+3. Accept the biomarker terms of use, then download the **Stata (.dta)** zips. For
+   Bangladesh 2017-18 the loader needs only the **Household Member Recode (PR),
+   `BDPR7RDT.ZIP`**: it holds the adult biomarker module (BP, fasting glucose, height,
+   weight, diagnosis and medicine questions). The Individual (women's) Recode
+   `BDIR7RDT.ZIP` is optional; its tobacco questions are empty ("na") in this survey.
+4. Unzip each zip into its own folder, keeping the folder names:
 
 ```text
-data/raw/dhs/bangladesh_2017/
-data/raw/dhs/india_2019/
+data/raw/dhs_bangladesh/BDPR7RDT/BDPR7RFL.DTA      (local)
+MyDrive/thesis_data/raw/dhs_bangladesh/BDPR7RDT/    (Google Drive, used by notebook 4)
 ```
 
-Keep the original file names, and add a `SOURCE.txt` with the download date and the
-dataset version shown on the DHS page.
+The loader (`python -m src.data.bdhs --raw-dir <folder>`) searches subfolders for
+`BDPR7*FL.DTA`. Add a `SOURCE.txt` with the download date and dataset version.
+The DHS terms forbid redistributing the micro-data: the files and the harmonised table
+stay out of git and out of anything published; only aggregate results are shared.
 
 ## WHO STEPS (manual: request per survey)
 
