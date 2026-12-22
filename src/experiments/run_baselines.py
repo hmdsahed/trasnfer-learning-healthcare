@@ -35,7 +35,8 @@ from src.models.features import LABELS, feature_list
 from src.transfer.strategies import STRATEGIES, fit_strategy, uses_target
 
 DEFAULT_BUDGETS = [0.05, 0.10, 0.20, 0.50, 1.0]
-METRICS = ["roc_auc", "pr_auc", "brier", "sensitivity", "specificity", "precision", "f1"]
+METRICS = ["roc_auc", "pr_auc", "brier", "brier_scaled", "cal_intercept", "cal_slope",
+           "oe_ratio", "sensitivity", "specificity", "precision", "f1"]
 
 
 def oof_threshold(strategy, model_name, Xs, ys, Xt, yt, seed, folds=3) -> float:

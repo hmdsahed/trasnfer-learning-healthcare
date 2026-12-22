@@ -24,7 +24,7 @@ screening/decision support, not a replacement for clinical diagnosis.
 | Task type (pre-screening vs existing-diagnosis classification) | Open |
 | Common feature schema | Open |
 | Transfer / ensemble / adaptive methods | Open |
-| Experiments and results | NHANES ↔ KNHANES baselines (`docs/results_v0_baselines.md`); US/Korea → Bangladesh (`docs/results_v1_bangladesh.md`) |
+| Experiments and results | NHANES ↔ KNHANES baselines (`docs/results_v0_baselines.md`); US/Korea → Bangladesh (`docs/results_v1_bangladesh.md`); recalibrate vs adapt vs train locally (`docs/results_v2_recalibration.md`) |
 
 ## Planned workflow
 

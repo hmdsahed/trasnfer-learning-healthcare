@@ -8,6 +8,13 @@ returns a fitted model with ``predict_proba``. None of them sees the target test
 - pooled          : train on source + target budget, each domain given equal total weight.
 - xgb_warm_start  : train XGBoost on the source, then keep boosting on the target budget
                     (a simple fine-tuning baseline). XGBoost only.
+- recal_intercept : keep the source model, re-estimate only its intercept on the target
+                    budget (calibration-in-the-large). Ranking, and so AUC, is unchanged.
+- recal_logistic  : keep the source model, re-estimate intercept and slope of its logit
+                    on the target budget (logistic recalibration). AUC is unchanged too.
+
+Recalibration answers "should a country just recalibrate a foreign model?", the
+competitor that transfer and local training must beat (Costa 2026; Akinwumi).
 """
 
 from __future__ import annotations
@@ -15,9 +22,12 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from src.evaluation.metrics import fit_intercept, fit_intercept_slope, logit
 from src.models.baselines import make_model
 
-STRATEGIES = ["target_only", "source_only", "pooled", "xgb_warm_start"]
+STRATEGIES = ["target_only", "source_only", "pooled", "xgb_warm_start",
+              "recal_intercept", "recal_logistic"]
+RECAL = {"recal_intercept", "recal_logistic"}
 WARM_ROUNDS = 100
 WARM_LR = 0.03
 
@@ -28,6 +38,31 @@ def _fit(model, X, y, w=None):
     if hasattr(model, "steps"):  # sklearn pipeline
         return model.fit(X, y, **{f"{model.steps[-1][0]}__sample_weight": w})
     return model.fit(X, y, sample_weight=w)
+
+
+class Recalibrated:
+    """A fitted source model whose logit is mapped to a + b * logit(p_source)."""
+
+    def __init__(self, base, a: float, b: float = 1.0):
+        self.base, self.a, self.b = base, a, b
+
+    def predict_proba(self, X):
+        z = self.a + self.b * logit(self.base.predict_proba(X)[:, 1])
+        p = 1 / (1 + np.exp(-z))
+        return np.column_stack([1 - p, p])
+
+
+_SOURCE_CACHE: dict = {}
+
+
+def source_model(model_name: str, Xs: pd.DataFrame, ys, seed: int):
+    """Source model, fitted once per (model, seed, source table) and reused across budgets."""
+    key = (model_name, seed, id(Xs), len(Xs))
+    if key not in _SOURCE_CACHE:
+        if len(_SOURCE_CACHE) > 16:
+            _SOURCE_CACHE.clear()
+        _SOURCE_CACHE[key] = (Xs, _fit(make_model(model_name, seed), Xs, ys))
+    return _SOURCE_CACHE[key][1]
 
 
 def fit_strategy(strategy: str, model_name: str, Xs: pd.DataFrame, ys, Xt: pd.DataFrame, yt,
@@ -48,6 +83,12 @@ def fit_strategy(strategy: str, model_name: str, Xs: pd.DataFrame, ys, Xt: pd.Da
         tuned = make_model("xgb", seed)
         tuned.set_params(n_estimators=WARM_ROUNDS, learning_rate=WARM_LR)
         return tuned.fit(Xt, yt, xgb_model=base.get_booster())
+    if strategy in RECAL:
+        base = source_model(model_name, Xs, ys, seed)
+        lp = logit(base.predict_proba(Xt)[:, 1])
+        if strategy == "recal_intercept":
+            return Recalibrated(base, fit_intercept(yt, lp))
+        return Recalibrated(base, *fit_intercept_slope(yt, lp))
     raise ValueError(f"unknown strategy {strategy}")
 
 
