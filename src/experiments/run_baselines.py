@@ -1,10 +1,13 @@
-"""Run the first transfer baselines from one source domain to one target domain.
+"""Run the transfer baselines from one or more source domains to one target domain.
 
 Example (from the repository root):
     python -m src.experiments.run_baselines \\
         --source data/processed/nhanes_harmonized.csv \\
         --target data/processed/knhanes_harmonized.csv \\
         --task dm --out results/nhanes_to_knhanes_dm
+
+Several sources are stacked into one: ``--source nhanes.csv knhanes.csv``. Features with
+no values in the target (smoking in the Bangladesh DHS) are dropped automatically.
 
 For every seed the target is split once into adaptation (70%) and held-out test (30%).
 Label budgets are nested subsets of the adaptation part. The decision threshold is
@@ -56,9 +59,13 @@ def oof_threshold(strategy, model_name, Xs, ys, Xt, yt, seed, folds=3) -> float:
 
 def run(source: pd.DataFrame, target: pd.DataFrame, task: str, budgets=DEFAULT_BUDGETS,
         seeds=range(5), models=("logreg", "xgb"), strategies=STRATEGIES, extended=False,
-        test_size=0.3, verbose=True) -> pd.DataFrame:
+        test_size=0.3, verbose=True, drop=()) -> pd.DataFrame:
     label = LABELS[task]
-    feats = feature_list(task, extended)
+    feats = [f for f in feature_list(task, extended) if f not in set(drop)]
+    empty = [f for f in feats if target[f].isna().all()]
+    if empty:  # e.g. smoking was not collected in the Bangladesh DHS biomarker module
+        print(f"Dropping features with no values in the target: {empty}")
+        feats = [f for f in feats if f not in empty]
     src = source[source[label].notna()]
     Xs, ys = src[feats], src[label].astype(int).to_numpy()
     rows = []
@@ -97,7 +104,8 @@ def summarize(runs: pd.DataFrame) -> pd.DataFrame:
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--source", type=Path, required=True)
+    p.add_argument("--source", type=Path, nargs="+", required=True,
+                   help="one or more harmonised source tables (several are stacked into one source)")
     p.add_argument("--target", type=Path, required=True)
     p.add_argument("--task", choices=list(LABELS), required=True)
     p.add_argument("--budgets", type=float, nargs="+", default=DEFAULT_BUDGETS,
@@ -105,12 +113,14 @@ def main(argv=None) -> int:
     p.add_argument("--seeds", type=int, default=5)
     p.add_argument("--models", nargs="+", default=["logreg", "xgb"])
     p.add_argument("--extended", action="store_true", help="add the extended feature tier")
+    p.add_argument("--drop", nargs="*", default=[], help="features to leave out")
     p.add_argument("--out", type=Path, required=True)
     a = p.parse_args(argv)
 
-    source = pd.read_csv(a.source, low_memory=False)
+    source = pd.concat([pd.read_csv(s, low_memory=False) for s in a.source], ignore_index=True)
     target = pd.read_csv(a.target, low_memory=False)
-    runs = run(source, target, a.task, a.budgets, range(a.seeds), a.models, extended=a.extended)
+    runs = run(source, target, a.task, a.budgets, range(a.seeds), a.models, extended=a.extended,
+               drop=a.drop)
     a.out.mkdir(parents=True, exist_ok=True)
     runs.to_csv(a.out / "runs.csv", index=False)
     summ = summarize(runs)
