@@ -134,3 +134,41 @@ def test_recalibration_keeps_ranking_and_fixes_prevalence():
         r0, r1 = evaluate(test.dm_label, p0, 0.5), evaluate(test.dm_label, p1, 0.5)
         assert r1["roc_auc"] == pytest.approx(r0["roc_auc"])
         assert abs(r1["oe_ratio"] - 1) < abs(r0["oe_ratio"] - 1)
+
+
+def test_tabpfn_plumbing_with_a_stand_in(monkeypatch):
+    """TabPFN itself needs downloaded weights; check the plumbing with a stand-in model."""
+    import src.models.baselines as baselines
+    import src.transfer.strategies as strategies
+    from sklearn.linear_model import LogisticRegression
+
+    seen = []
+
+    class FakeTabPFN(LogisticRegression):
+        def fit(self, X, y):
+            seen.append(len(y))
+            return super().fit(X.fillna(0), y)
+
+        def predict_proba(self, X):
+            return super().predict_proba(X.fillna(0))
+
+    monkeypatch.setattr(baselines, "make_tabpfn", lambda seed=0: FakeTabPFN(max_iter=500))
+    monkeypatch.setattr(strategies, "TABPFN_MAX_ROWS", 600)
+    src, tgt = synthetic(3000, seed=1, dataset="src"), synthetic(1200, shift=-4, seed=2, dataset="tgt")
+    runs = run(src, tgt, "dm", budgets=[100], seeds=[0], models=["tabpfn"],
+               strategies=["target_only", "source_only", "pooled", "recal_logistic"], verbose=False)
+    assert set(runs.strategy) == {"target_only", "source_only", "pooled", "recal_logistic"}
+    assert runs.roc_auc.between(0, 1).all()
+    assert max(seen) <= 600  # the source is subsampled to the row limit
+
+
+def test_cap_per_dataset_keeps_prevalence_and_small_sources():
+    from src.experiments.run_baselines import cap_per_dataset
+    big, small = synthetic(4000, seed=1, dataset="big"), synthetic(500, seed=2, dataset="small")
+    both = pd.concat([big, small])
+    both = both[both.dm_label.notna()]
+    capped = cap_per_dataset(both, "dm_label", 1000)
+    n = capped.dataset_id.value_counts()
+    assert abs(n["big"] - 1000) <= 2 and n["small"] == (small.dm_label.notna()).sum()
+    b = both[both.dataset_id == "big"].dm_label.mean()
+    assert capped[capped.dataset_id == "big"].dm_label.mean() == pytest.approx(b, abs=0.01)

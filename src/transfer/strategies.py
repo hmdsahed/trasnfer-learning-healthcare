@@ -23,13 +23,27 @@ import numpy as np
 import pandas as pd
 
 from src.evaluation.metrics import fit_intercept, fit_intercept_slope, logit
-from src.models.baselines import make_model
+from src.models.baselines import TABPFN_MAX_ROWS, make_model
 
 STRATEGIES = ["target_only", "source_only", "pooled", "xgb_warm_start",
               "recal_intercept", "recal_logistic"]
 RECAL = {"recal_intercept", "recal_logistic"}
 WARM_ROUNDS = 100
 WARM_LR = 0.03
+
+
+def _cap_source(model_name, Xs, ys, room, seed):
+    """TabPFN only: stratified random subsample of the source so the training context
+    (source + target labels) stays within TabPFN's row limit."""
+    ys = np.asarray(ys)
+    if model_name != "tabpfn" or len(ys) <= room:
+        return Xs, ys
+    rng = np.random.default_rng(seed)
+    idx = np.concatenate([
+        rng.choice(np.flatnonzero(ys == c), round(room * np.mean(ys == c)), replace=False)
+        for c in np.unique(ys)])
+    idx.sort()
+    return Xs.iloc[idx], ys[idx]
 
 
 def _fit(model, X, y, w=None):
@@ -61,7 +75,8 @@ def source_model(model_name: str, Xs: pd.DataFrame, ys, seed: int):
     if key not in _SOURCE_CACHE:
         if len(_SOURCE_CACHE) > 16:
             _SOURCE_CACHE.clear()
-        _SOURCE_CACHE[key] = (Xs, _fit(make_model(model_name, seed), Xs, ys))
+        Xc, yc = _cap_source(model_name, Xs, ys, TABPFN_MAX_ROWS, seed)
+        _SOURCE_CACHE[key] = (Xs, _fit(make_model(model_name, seed), Xc, yc))
     return _SOURCE_CACHE[key][1]
 
 
@@ -70,7 +85,14 @@ def fit_strategy(strategy: str, model_name: str, Xs: pd.DataFrame, ys, Xt: pd.Da
     if strategy == "target_only":
         return _fit(make_model(model_name, seed), Xt, yt)
     if strategy == "source_only":
+        Xs, ys = _cap_source(model_name, Xs, ys, TABPFN_MAX_ROWS, seed)
         return _fit(make_model(model_name, seed), Xs, ys)
+    if strategy == "pooled" and model_name == "tabpfn":
+        # TabPFN learns in context: give it a source subsample plus all target labels,
+        # unweighted (the source share is fixed by the row limit, not by weights).
+        Xs, ys = _cap_source(model_name, Xs, ys, TABPFN_MAX_ROWS - len(Xt), seed)
+        X = pd.concat([Xs, Xt], ignore_index=True)
+        return make_model(model_name, seed).fit(X, np.concatenate([ys, np.asarray(yt)]))
     if strategy == "pooled":
         X = pd.concat([Xs, Xt], ignore_index=True)
         y = np.concatenate([np.asarray(ys), np.asarray(yt)])
