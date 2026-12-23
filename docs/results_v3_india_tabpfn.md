@@ -66,23 +66,71 @@ one.** Each source is capped at 50,000 labelled people per country
    training (0.753) or diabetes much above 0.69. This is consistent with the limit being
    the few features per person, not the amount of data.
 
-## TabPFN
+## TabPFN (run in Colab by HMD, T4 GPU)
 
-The code is ready (`--models tabpfn`; `src/models/baselines.py`), but the model could
-not be run here. It downloads its weights from Hugging Face, which this build
-environment cannot reach. **It runs in Colab via `notebooks/05_india_and_tabpfn.ipynb`
-(T4 GPU).** It runs locally inside Colab with no hosted API, so no survey rows leave
-the session.
+The code is in `src/models/baselines.py` (`--models tabpfn`), using the TabPFN v2
+checkpoint. It ran locally in Colab with no hosted API, so no survey rows left the
+session. Licence: the `tabpfn` package is Apache-2.0, and the v2 checkpoint is not
+gated. v2 takes at most 10,000 training rows, so Korea is subsampled for source-only,
+pooled and recalibration. Source: Korea, the best source in v1. Mean of 5 splits.
 
-- Licence: the `tabpfn` package is Apache-2.0. The default TabPFN v2 checkpoint
-  downloads without a licence prompt. Newer checkpoints (v2.5 and later) are gated
-  behind a licence acceptance; set `TABPFN_VERSION` to use them.
-- Size: v2 takes at most 10,000 training rows, so Korea is subsampled for
-  `source_only`, `pooled` and recalibration (stratified, seeded).
-- Setup: Korea as source (the best in v1); strategies target-only, source-only,
-  pooled and intercept-and-slope recalibration; budgets 50-1,000; 5 seeds.
+The India runs in the same Colab session reproduced the numbers above exactly, which
+confirms the pipeline gives the same result in both places.
 
-Results will be added here once the Colab run is done.
+**Train locally (Bangladesh labels only): TabPFN against logistic regression.**
+Values are AUC / scaled Brier.
+
+| Labels | Diabetes, logreg | Diabetes, TabPFN | Hypertension, logreg | Hypertension, TabPFN |
+| --- | --- | --- | --- | --- |
+| 50 | 0.567 / -0.095 | **0.585 / 0.011** | 0.722 / 0.083 | 0.724 / **0.101** |
+| 100 | 0.586 / -0.089 | **0.602 / 0.017** | 0.726 / 0.113 | 0.728 / 0.112 |
+| 250 | 0.642 / -0.005 | 0.647 / **0.017** | 0.746 / 0.143 | 0.746 / 0.141 |
+| 500 | 0.675 / 0.033 | 0.674 / 0.031 | 0.750 / 0.153 | 0.752 / 0.154 |
+| 1,000 | 0.678 / 0.039 | 0.682 / 0.040 | 0.752 / 0.156 | 0.753 / 0.157 |
+
+**With Korea as the source (TabPFN):**
+
+| Strategy | Diabetes, 50 labels | Diabetes, 1,000 labels | Hypertension, 50 labels | Hypertension, 1,000 labels |
+| --- | --- | --- | --- | --- |
+| Korea only (0 labels) | 0.671 / 0.007 | | 0.742 / 0.065 | |
+| Pooled | 0.671 / 0.010 | 0.672 / 0.020 | 0.739 / 0.069 | 0.741 / 0.110 |
+| Recalibrate (intercept + slope) | 0.540 / -0.001 | 0.671 / 0.037 | **0.742 / 0.137** | 0.742 / 0.143 |
+
+What this shows:
+
+1. **TabPFN is the better local model when labels are very few, mainly in calibration.**
+   With 50-250 diabetes labels it keeps a positive scaled Brier, whereas logistic
+   regression is worse than predicting the prevalence. Its AUC is higher by about
+   0.02. From 500 labels the two are the same. For hypertension the gain is small
+   (scaled Brier 0.101 against 0.083 at 50 labels).
+2. **TabPFN does not beat transfer at small label counts.** With 50 diabetes labels,
+   TabPFN on Bangladesh alone (AUC 0.585) is still far below a Korean model (0.671),
+   or logistic regression pooled with Korea (0.645). Transfer still matters most below
+   250 labels.
+3. **Pooling inside TabPFN works badly.** In its 10,000-row context, Korea rows far
+   outnumber Bangladesh rows, so the pooled model behaves like the Korean one and
+   predicts 1.5-1.8 times too few cases. TabPFN gives no way to weight the two countries
+   equally, as logistic regression does.
+4. **The best hypertension result with 50 labels is now a recalibrated TabPFN Korea model:**
+   AUC 0.742 and scaled Brier 0.137, against 0.740 and 0.133 for recalibrated logistic
+   regression. The difference is small.
+5. **The deep-learning question has a clear answer.** A strong pretrained model did not
+   raise the ceiling (AUC about 0.69 for diabetes and 0.75 for hypertension). The limit
+   is the information per person, not the model.
+
+## Why intercept-and-slope recalibration fails for diabetes at 50-100 labels
+
+The low, unstable AUC (0.53-0.61, sd about 0.15) is not noise spread across all splits.
+In 1-2 of the 5 splits, the fitted slope is **negative**. With 50 labels there are only
+about 5 diabetes cases, so the slope can come out with the wrong sign. A negative
+slope reverses the source model's ranking, so the AUC in those splits is 1 minus the
+usual value (about 0.34 instead of 0.66); the other splits keep the source AUC. Seen
+for every source (US, Korea, India, all three) and for TabPFN.
+
+A standard guard is to refit with the intercept only when the slope comes out zero or
+negative (a ranking-preserving fallback). The results above do not use it. It is a
+candidate rule for the adaptive method: never let recalibration reverse the foreign
+model's ranking.
 
 ## Caveats
 
