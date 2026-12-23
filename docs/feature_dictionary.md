@@ -145,3 +145,32 @@ fasting only if they had not eaten for 8+ hours (`sb334h` = 1; 97%).
 First real run: 11,922 adults; `dm_label` for 11,129 (diabetes 10.2%, weighted 10.3%),
 `htn_label` for 11,916 (hypertension 25.8%, weighted 25.1%). In people aged 35+:
 diabetes 14.1%, hypertension 37.2%. Not yet compared with the DHS final report (which also includes ages 70+ and uses survey weights).
+
+## India NFHS-5 (DHS 2019-21) implementation notes (`src/data/nfhs5.py`)
+
+Checked against the real Household Member Recode (`IAPR7EFL.DTA`).
+
+**Who was measured.** BP and glucose were measured for every household member aged 15+
+(about 2 million people). Height and weight, and so BMI, exist only for women aged 15-49
+and for men aged 15-54 in the male subsample. Because BMI is a core feature, the loader
+keeps adults 18-69 **with a measured BMI** who are not pregnant: **699,229 adults, 87%
+women, aged 18-49 (women) or 18-54 (men)**. Older adults are not represented.
+
+| Feature | NFHS-5 variable | Coding used | Difference from the other surveys |
+| --- | --- | --- | --- |
+| age, sex | hv105, hv104 | 1 male, 2 female; 3 (transgender, 183 people) excluded | none |
+| education | hv106 | 0 none, 1 primary, 2 secondary, 3 higher; 8 -> missing | same 4 levels |
+| bmi, height, weight | ha40/hb40 (/100), ha3/hb3, ha2/hb2 (/10) | 9994-9998 -> missing | women 15-49 and male subsample only |
+| sbp, dbp | shb18, shb25, shb29 (s/d) | mean of readings 2 and 3, else reading 1; 994-996 and 0 -> missing | same averaging |
+| bp_med | shb21 | 1 taking; 0 not; never told high BP (shb20 = 0) or never checked (shb19 = 0) -> 0 | "told on two or more occasions" |
+| diabetes_diagnosed | shb56 | 0/1; glucose never checked (shb55 = 0) -> 0 | "told on two or more occasions" |
+| dm medication | shb57 | 1 = taking | none |
+| fasting glucose | shb74 (mg/dL; 995-998 special codes) | valid only if shb53 (last ate) and shb54 (last drank other than water) are both 8+ hours | **random test**: only 1.4% (9,987) had fasted, a self-selected group |
+| current_smoker | not mapped | missing | sh25 "smokes or uses tobacco" includes chewing tobacco |
+| alcohol_current | sh26 | "drinks alcohol" 0/1 | not "monthly or more" |
+| pregnancy exclusion | ha54 | 1 = pregnant | none |
+| weights | hv005 (/1e6), hv021 PSU, hv023 strata | national household weight | |
+
+First real run: 699,229 adults; `htn_label` for 697,229 (hypertension 14.2%, weighted
+13.8%; low because the sample is young and mostly female); `dm_label` for 9,900 fasted
+people (diabetes 10.6%, weighted 11.5%).

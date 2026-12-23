@@ -35,7 +35,8 @@ from src.models.features import LABELS, feature_list
 from src.transfer.strategies import STRATEGIES, fit_strategy, uses_target
 
 DEFAULT_BUDGETS = [0.05, 0.10, 0.20, 0.50, 1.0]
-METRICS = ["roc_auc", "pr_auc", "brier", "sensitivity", "specificity", "precision", "f1"]
+METRICS = ["roc_auc", "pr_auc", "brier", "brier_scaled", "cal_intercept", "cal_slope",
+           "oe_ratio", "sensitivity", "specificity", "precision", "f1"]
 
 
 def oof_threshold(strategy, model_name, Xs, ys, Xt, yt, seed, folds=3) -> float:
@@ -57,16 +58,33 @@ def oof_threshold(strategy, model_name, Xs, ys, Xt, yt, seed, folds=3) -> float:
     return youden_threshold(y, oof)
 
 
+def cap_per_dataset(src: pd.DataFrame, label: str, max_rows, seed: int = 0) -> pd.DataFrame:
+    """Stratified random subsample of at most ``max_rows`` labelled rows per dataset_id.
+
+    Keeps a very large source (India: about 700,000 adults) from swamping the others and
+    keeps run times sensible. The same subsample is used for every seed.
+    """
+    if not max_rows or "dataset_id" not in src:
+        return src
+    parts = []
+    for _, d in src.groupby("dataset_id", sort=False):
+        if len(d) > max_rows:
+            frac = max_rows / len(d)
+            d = d.groupby(label, group_keys=False).sample(frac=frac, random_state=seed)
+        parts.append(d)
+    return pd.concat(parts)
+
+
 def run(source: pd.DataFrame, target: pd.DataFrame, task: str, budgets=DEFAULT_BUDGETS,
         seeds=range(5), models=("logreg", "xgb"), strategies=STRATEGIES, extended=False,
-        test_size=0.3, verbose=True, drop=()) -> pd.DataFrame:
+        test_size=0.3, verbose=True, drop=(), max_source_rows=None) -> pd.DataFrame:
     label = LABELS[task]
     feats = [f for f in feature_list(task, extended) if f not in set(drop)]
     empty = [f for f in feats if target[f].isna().all()]
     if empty:  # e.g. smoking was not collected in the Bangladesh DHS biomarker module
         print(f"Dropping features with no values in the target: {empty}")
         feats = [f for f in feats if f not in empty]
-    src = source[source[label].notna()]
+    src = cap_per_dataset(source[source[label].notna()], label, max_source_rows)
     Xs, ys = src[feats], src[label].astype(int).to_numpy()
     rows = []
     for seed in seeds:
@@ -113,14 +131,17 @@ def main(argv=None) -> int:
     p.add_argument("--seeds", type=int, default=5)
     p.add_argument("--models", nargs="+", default=["logreg", "xgb"])
     p.add_argument("--extended", action="store_true", help="add the extended feature tier")
+    p.add_argument("--strategies", nargs="+", default=STRATEGIES, choices=STRATEGIES)
+    p.add_argument("--max-source-rows", type=int, default=None,
+                   help="cap each source dataset at this many labelled rows (stratified sample)")
     p.add_argument("--drop", nargs="*", default=[], help="features to leave out")
     p.add_argument("--out", type=Path, required=True)
     a = p.parse_args(argv)
 
     source = pd.concat([pd.read_csv(s, low_memory=False) for s in a.source], ignore_index=True)
     target = pd.read_csv(a.target, low_memory=False)
-    runs = run(source, target, a.task, a.budgets, range(a.seeds), a.models, extended=a.extended,
-               drop=a.drop)
+    runs = run(source, target, a.task, a.budgets, range(a.seeds), a.models, a.strategies,
+               extended=a.extended, drop=a.drop, max_source_rows=a.max_source_rows)
     a.out.mkdir(parents=True, exist_ok=True)
     runs.to_csv(a.out / "runs.csv", index=False)
     summ = summarize(runs)

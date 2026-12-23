@@ -77,6 +77,13 @@ The loader (`python -m src.data.bdhs --raw-dir <folder>`) searches subfolders fo
 The DHS terms forbid redistributing the micro-data: the files and the harmonised table
 stay out of git and out of anything published; only aggregate results are shared.
 
+### India NFHS-5 (DHS 2019-21), extra source
+
+Download the Household Member Recode in Stata format, **`IAPR7EDT.ZIP`** (233 MB; the
+`.DTA` inside is about 2 GB). Unzip it into `data/raw/dhs_india/` (Drive:
+`thesis_data/raw/dhs_india/`). The loader (`python -m src.data.nfhs5`) searches
+subfolders for `IAPR7*FL.DTA` and reads only the needed columns, in chunks.
+
 ## WHO STEPS (manual: request per survey)
 
 1. Open the WHO NCD Microdata Repository: https://extranet.who.int/ncdsmicrodata
