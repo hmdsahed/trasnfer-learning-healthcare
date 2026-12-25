@@ -5,8 +5,11 @@ Rules (docs/curation_plan.md):
    test partition, before anything else. The test partition is never used for training,
    tuning, thresholds or feature choices.
 2. Label budgets (e.g. 5%, 10% ... or 100, 500 people) are drawn ONLY from the
-   adaptation partition, stratified by the label, and are nested: the 10% set contains
-   the 5% set, so results across budgets differ only by the added labels.
+   adaptation partition and are nested: the 10% set contains the 5% set, so results
+   across budgets differ only by the added labels. People are drawn at random, without
+   looking at the label, so the number of cases varies between draws as it would when a
+   clinic labels its first 50 people. Drawing them stratified by the label would hand
+   every method the target prevalence (see ``label_budgets``).
 3. One row = one participant in these surveys (cross-sectional), so splitting by row is
    splitting by participant.
 """
@@ -18,6 +21,9 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 from sklearn.model_selection import train_test_split
+
+
+SAMPLING = ("random", "stratified")
 
 
 @dataclass
@@ -41,10 +47,24 @@ def budget_size(budget: float, n: int) -> int:
 
 
 def label_budgets(adapt: pd.DataFrame, label: str, budgets: list[float], seed: int = 0,
-                  min_per_class: int = 2) -> dict[float, pd.DataFrame]:
-    """Nested, stratified subsets of the adaptation partition, one per budget."""
+                  sampling: str = "random", min_per_class: int = 2) -> dict[float, pd.DataFrame]:
+    """Nested subsets of the adaptation partition, one per budget.
+
+    sampling="random" (default): people are drawn without looking at the label. A small
+    budget can hold very few cases, or none; ``fit_strategy`` handles that.
+
+    sampling="stratified": every budget has the case share of the whole adaptation
+    partition and at least ``min_per_class`` of each class. This leaks the target
+    prevalence into small budgets and makes them look better than they are. It is kept
+    only to reproduce results v0-v3 and to measure that effect.
+    """
+    if sampling not in SAMPLING:
+        raise ValueError(f"unknown sampling {sampling!r}, expected one of {SAMPLING}")
     rng = np.random.default_rng(seed)
     y = adapt[label].to_numpy()
+    if sampling == "random":
+        perm = rng.permutation(len(y))  # every budget takes a prefix, so budgets nest
+        return {b: adapt.iloc[np.sort(perm[:budget_size(b, len(y))])] for b in budgets}
     classes = np.unique(y)
     # One random order per class; every budget takes a prefix of each, so budgets nest.
     order = {c: rng.permutation(np.flatnonzero(y == c)) for c in classes}

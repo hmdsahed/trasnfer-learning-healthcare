@@ -42,14 +42,62 @@ def test_target_split_is_disjoint_and_stratified():
     assert abs(s.adapt.dm_label.mean() - s.test.dm_label.mean()) < 0.02
 
 
-def test_budgets_are_nested_stratified_and_inside_adaptation():
+@pytest.mark.parametrize("sampling", ["random", "stratified"])
+def test_budgets_are_nested_and_inside_adaptation(sampling):
     df = synthetic(3000)
     s = target_split(df, "dm_label", 0.3, seed=0)
-    b = label_budgets(s.adapt, "dm_label", [0.05, 0.2, 1.0, 100], seed=0)
+    b = label_budgets(s.adapt, "dm_label", [0.05, 0.2, 1.0, 100], seed=0, sampling=sampling)
     assert set(b[0.05].seqn) <= set(b[0.2].seqn) <= set(b[1.0].seqn)
     assert set(b[1.0].seqn) == set(s.adapt.seqn)
     assert set(b[1.0].seqn).isdisjoint(s.test.seqn)
-    assert abs(len(b[100]) - 100) <= 2
+    assert abs(len(b[100]) - 100) <= (0 if sampling == "random" else 2)
+
+
+def test_random_budgets_do_not_reveal_the_target_prevalence():
+    s = target_split(synthetic(3000), "dm_label", 0.3, seed=0)
+    prev, n = s.adapt.dm_label.mean(), 50
+
+    def cases(sampling):
+        return np.array([label_budgets(s.adapt, "dm_label", [n], seed=i, sampling=sampling)[n]
+                         .dm_label.sum() for i in range(300)])
+
+    assert cases("stratified").std() == 0  # the leak: the same case count in every draw
+    rand = cases("random")
+    assert rand.mean() == pytest.approx(n * prev, rel=0.1)
+    assert rand.std() == pytest.approx(np.sqrt(n * prev * (1 - prev)), rel=0.2)
+
+
+def test_unknown_sampling_is_rejected():
+    s = target_split(synthetic(500), "dm_label", 0.3, seed=0)
+    with pytest.raises(ValueError):
+        label_budgets(s.adapt, "dm_label", [50], sampling="balanced")
+
+
+@pytest.mark.parametrize("model", ["logreg", "xgb"])
+@pytest.mark.parametrize("only_class", [0, 1])
+def test_strategies_survive_a_budget_with_one_class(model, only_class):
+    src, tgt = synthetic(1500, seed=1), synthetic(600, shift=-4, seed=2)
+    feats = feature_list("dm")
+    src, tgt = src[src.dm_label.notna()], tgt[tgt.dm_label.notna()]
+    few = tgt[tgt.dm_label == only_class].iloc[:20]
+    p_src = fit_strategy("source_only", model, src[feats], src.dm_label, few[feats],
+                         few.dm_label).predict_proba(tgt[feats])[:, 1]
+    for strat in STRATEGIES:
+        if strat == "xgb_warm_start" and model != "xgb":
+            continue
+        p = fit_strategy(strat, model, src[feats], src.dm_label, few[feats],
+                         few.dm_label).predict_proba(tgt[feats])[:, 1]
+        assert np.all((p > 0) & (p < 1))
+        assert np.isfinite(list(evaluate(tgt.dm_label, p, 0.5).values())[:4]).all()
+        if strat == "target_only":
+            assert np.ptp(p) == 0 and abs(p[0] - only_class) < 0.05
+        elif strat != "pooled":
+            np.testing.assert_allclose(p, p_src)
+
+
+def test_stratified_budgets_keep_the_prevalence():
+    s = target_split(synthetic(3000), "dm_label", 0.3, seed=0)
+    b = label_budgets(s.adapt, "dm_label", [0.2, 100], seed=0, sampling="stratified")
     prev = s.adapt.dm_label.mean()
     assert abs(b[0.2].dm_label.mean() - prev) < 0.01
     assert b[100].dm_label.sum() >= 2

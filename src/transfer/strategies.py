@@ -13,6 +13,10 @@ returns a fitted model with ``predict_proba``. None of them sees the target test
 - recal_logistic  : keep the source model, re-estimate intercept and slope of its logit
                     on the target budget (logistic recalibration). AUC is unchanged too.
 
+A small random budget can contain only one class (usually no cases). Nothing can be
+learned about risk from it, so target_only then predicts one constant risk, and
+recalibration and warm start return the source model unchanged. pooled needs no rule.
+
 Recalibration answers "should a country just recalibrate a foreign model?", the
 competitor that transfer and local training must beat (Costa 2026; Akinwumi).
 """
@@ -66,6 +70,16 @@ class Recalibrated:
         return np.column_stack([1 - p, p])
 
 
+class ConstantRisk:
+    """Same risk for everyone: (cases + 0.5) / (n + 1), so never exactly 0 or 1."""
+
+    def __init__(self, y):
+        self.p = (float(np.sum(y)) + 0.5) / (len(y) + 1)
+
+    def predict_proba(self, X):
+        return np.tile([1 - self.p, self.p], (len(X), 1))
+
+
 _SOURCE_CACHE: dict = {}
 
 
@@ -82,7 +96,10 @@ def source_model(model_name: str, Xs: pd.DataFrame, ys, seed: int):
 
 def fit_strategy(strategy: str, model_name: str, Xs: pd.DataFrame, ys, Xt: pd.DataFrame, yt,
                  seed: int = 0):
+    one_class = uses_target(strategy) and len(np.unique(yt)) < 2
     if strategy == "target_only":
+        if one_class:
+            return ConstantRisk(yt)
         return _fit(make_model(model_name, seed), Xt, yt)
     if strategy == "source_only":
         Xs, ys = _cap_source(model_name, Xs, ys, TABPFN_MAX_ROWS, seed)
@@ -101,12 +118,16 @@ def fit_strategy(strategy: str, model_name: str, Xs: pd.DataFrame, ys, Xt: pd.Da
     if strategy == "xgb_warm_start":
         if model_name != "xgb":
             raise ValueError("xgb_warm_start needs model 'xgb'")
-        base = _fit(make_model("xgb", seed), Xs, ys)
+        base = source_model("xgb", Xs, ys, seed)
+        if one_class:
+            return base
         tuned = make_model("xgb", seed)
         tuned.set_params(n_estimators=WARM_ROUNDS, learning_rate=WARM_LR)
         return tuned.fit(Xt, yt, xgb_model=base.get_booster())
     if strategy in RECAL:
         base = source_model(model_name, Xs, ys, seed)
+        if one_class:
+            return base
         lp = logit(base.predict_proba(Xt)[:, 1])
         if strategy == "recal_intercept":
             return Recalibrated(base, fit_intercept(yt, lp))
