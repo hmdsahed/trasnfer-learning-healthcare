@@ -33,14 +33,14 @@ from sklearn.model_selection import StratifiedKFold
 from src.evaluation.metrics import evaluate, youden_threshold
 from src.evaluation.splits import SAMPLING, label_budgets, target_split
 from src.models.features import LABELS, feature_list
-from src.transfer.strategies import STRATEGIES, fit_strategy, uses_target
+from src.transfer.strategies import ALL_STRATEGIES, LEARNED, STRATEGIES, fit_strategy, uses_target
 
 DEFAULT_BUDGETS = [0.05, 0.10, 0.20, 0.50, 1.0]
 METRICS = ["roc_auc", "pr_auc", "brier", "brier_scaled", "cal_intercept", "cal_slope",
            "oe_ratio", "sensitivity", "specificity", "precision", "f1"]
 
 
-def oof_threshold(strategy, model_name, Xs, ys, Xt, yt, seed, folds=3) -> float:
+def oof_threshold(strategy, model_name, Xs, ys, Xt, yt, seed, folds=3, regions=None) -> float:
     """Youden threshold from out-of-fold predictions on the strategy's own training data."""
     if uses_target(strategy):
         X, y = Xt, np.asarray(yt)
@@ -52,11 +52,24 @@ def oof_threshold(strategy, model_name, Xs, ys, Xt, yt, seed, folds=3) -> float:
     oof = np.zeros(len(y))
     for tr, va in StratifiedKFold(n_splits, shuffle=True, random_state=seed).split(X, y):
         if uses_target(strategy):
-            m = fit_strategy(strategy, model_name, Xs, ys, X.iloc[tr], y[tr], seed)
+            m = fit_strategy(strategy, model_name, Xs, ys, X.iloc[tr], y[tr], seed, regions)
         else:
             m = fit_strategy(strategy, model_name, X.iloc[tr], y[tr], Xt, yt, seed)
         oof[va] = m.predict_proba(X.iloc[va])[:, 1]
     return youden_threshold(y, oof)
+
+
+def source_regions(src: pd.DataFrame) -> np.ndarray:
+    """Region of every source row: survey stratum within dataset and survey round.
+
+    Strata are the finest geography all tables share: district x urban/rural in India,
+    region-based strata in Korea and Bangladesh, masked strata in the US. Their codes are
+    only unique within a survey round.
+    """
+    if src["strata"].isna().any():
+        raise ValueError("learned updating needs a stratum for every source row")
+    return (src["dataset_id"].astype(str) + "|" + src["survey_year"].astype(str) + "|"
+            + src["strata"].astype(str)).to_numpy()
 
 
 def cap_per_dataset(src: pd.DataFrame, label: str, max_rows, seed: int = 0) -> pd.DataFrame:
@@ -88,6 +101,7 @@ def run(source: pd.DataFrame, target: pd.DataFrame, task: str, budgets=DEFAULT_B
         feats = [f for f in feats if f not in empty]
     src = cap_per_dataset(source[source[label].notna()], label, max_source_rows)
     Xs, ys = src[feats], src[label].astype(int).to_numpy()
+    regions = source_regions(src) if set(strategies) & set(LEARNED) else None
     rows = []
     for seed in seeds:
         split = target_split(target, label, test_size, seed)
@@ -101,8 +115,8 @@ def run(source: pd.DataFrame, target: pd.DataFrame, task: str, budgets=DEFAULT_B
                     t0 = time.time()
                     sub = subsets[b] if uses_target(strategy) else split.adapt.iloc[:0]
                     Xt, yt = sub[feats], sub[label].astype(int).to_numpy()
-                    model = fit_strategy(strategy, model_name, Xs, ys, Xt, yt, seed)
-                    thr = oof_threshold(strategy, model_name, Xs, ys, Xt, yt, seed)
+                    model = fit_strategy(strategy, model_name, Xs, ys, Xt, yt, seed, regions)
+                    thr = oof_threshold(strategy, model_name, Xs, ys, Xt, yt, seed, regions=regions)
                     res = evaluate(ytest, model.predict_proba(Xtest)[:, 1], thr)
                     rows.append({"task": task, "seed": seed, "model": model_name,
                                  "strategy": strategy, "budget": b, "n_target_train": len(yt),
@@ -134,7 +148,7 @@ def main(argv=None) -> int:
     p.add_argument("--seeds", type=int, default=5)
     p.add_argument("--models", nargs="+", default=["logreg", "xgb"])
     p.add_argument("--extended", action="store_true", help="add the extended feature tier")
-    p.add_argument("--strategies", nargs="+", default=STRATEGIES, choices=STRATEGIES)
+    p.add_argument("--strategies", nargs="+", default=STRATEGIES, choices=ALL_STRATEGIES)
     p.add_argument("--max-source-rows", type=int, default=None,
                    help="cap each source dataset at this many labelled rows (stratified sample)")
     p.add_argument("--budget-sampling", choices=SAMPLING, default="random",
