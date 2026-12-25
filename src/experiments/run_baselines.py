@@ -10,7 +10,8 @@ Several sources are stacked into one: ``--source nhanes.csv knhanes.csv``. Featu
 no values in the target (smoking in the Bangladesh DHS) are dropped automatically.
 
 For every seed the target is split once into adaptation (70%) and held-out test (30%).
-Label budgets are nested subsets of the adaptation part. The decision threshold is
+Label budgets are nested random subsets of the adaptation part, so the number of cases in
+a small budget varies from seed to seed (``n_target_cases``); use many seeds for them. The decision threshold is
 chosen by Youden's J on out-of-fold predictions from the training data only (target
 budget when the strategy uses one, otherwise the source), never on the test set.
 
@@ -30,7 +31,7 @@ import pandas as pd
 from sklearn.model_selection import StratifiedKFold
 
 from src.evaluation.metrics import evaluate, youden_threshold
-from src.evaluation.splits import label_budgets, target_split
+from src.evaluation.splits import SAMPLING, label_budgets, target_split
 from src.models.features import LABELS, feature_list
 from src.transfer.strategies import STRATEGIES, fit_strategy, uses_target
 
@@ -77,7 +78,8 @@ def cap_per_dataset(src: pd.DataFrame, label: str, max_rows, seed: int = 0) -> p
 
 def run(source: pd.DataFrame, target: pd.DataFrame, task: str, budgets=DEFAULT_BUDGETS,
         seeds=range(5), models=("logreg", "xgb"), strategies=STRATEGIES, extended=False,
-        test_size=0.3, verbose=True, drop=(), max_source_rows=None) -> pd.DataFrame:
+        test_size=0.3, verbose=True, drop=(), max_source_rows=None,
+        sampling="random") -> pd.DataFrame:
     label = LABELS[task]
     feats = [f for f in feature_list(task, extended) if f not in set(drop)]
     empty = [f for f in feats if target[f].isna().all()]
@@ -90,7 +92,7 @@ def run(source: pd.DataFrame, target: pd.DataFrame, task: str, budgets=DEFAULT_B
     for seed in seeds:
         split = target_split(target, label, test_size, seed)
         Xtest, ytest = split.test[feats], split.test[label].astype(int).to_numpy()
-        subsets = label_budgets(split.adapt, label, list(budgets), seed)
+        subsets = label_budgets(split.adapt, label, list(budgets), seed, sampling)
         for model_name in models:
             for strategy in strategies:
                 if strategy == "xgb_warm_start" and model_name != "xgb":
@@ -104,6 +106,7 @@ def run(source: pd.DataFrame, target: pd.DataFrame, task: str, budgets=DEFAULT_B
                     res = evaluate(ytest, model.predict_proba(Xtest)[:, 1], thr)
                     rows.append({"task": task, "seed": seed, "model": model_name,
                                  "strategy": strategy, "budget": b, "n_target_train": len(yt),
+                                 "n_target_cases": int(yt.sum()), "budget_sampling": sampling,
                                  "n_source": len(ys), **res})
                     if verbose:
                         print(f"seed {seed} {model_name:<6} {strategy:<15} budget {b:<6} "
@@ -134,6 +137,8 @@ def main(argv=None) -> int:
     p.add_argument("--strategies", nargs="+", default=STRATEGIES, choices=STRATEGIES)
     p.add_argument("--max-source-rows", type=int, default=None,
                    help="cap each source dataset at this many labelled rows (stratified sample)")
+    p.add_argument("--budget-sampling", choices=SAMPLING, default="random",
+                   help="how label budgets are drawn; 'stratified' only reproduces results v0-v3")
     p.add_argument("--drop", nargs="*", default=[], help="features to leave out")
     p.add_argument("--out", type=Path, required=True)
     a = p.parse_args(argv)
@@ -141,7 +146,8 @@ def main(argv=None) -> int:
     source = pd.concat([pd.read_csv(s, low_memory=False) for s in a.source], ignore_index=True)
     target = pd.read_csv(a.target, low_memory=False)
     runs = run(source, target, a.task, a.budgets, range(a.seeds), a.models, a.strategies,
-               extended=a.extended, drop=a.drop, max_source_rows=a.max_source_rows)
+               extended=a.extended, drop=a.drop, max_source_rows=a.max_source_rows,
+               sampling=a.budget_sampling)
     a.out.mkdir(parents=True, exist_ok=True)
     runs.to_csv(a.out / "runs.csv", index=False)
     summ = summarize(runs)

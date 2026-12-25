@@ -24,7 +24,7 @@ screening/decision support, not a replacement for clinical diagnosis.
 | Task type (pre-screening vs existing-diagnosis classification) | Open |
 | Common feature schema | Open |
 | Transfer / ensemble / adaptive methods | Open |
-| Experiments and results | NHANES ↔ KNHANES baselines (`docs/results_v0_baselines.md`); US/Korea → Bangladesh (`docs/results_v1_bangladesh.md`); recalibrate vs adapt vs train locally (`docs/results_v2_recalibration.md`); India as a source and TabPFN (`docs/results_v3_india_tabpfn.md`) |
+| Experiments and results | NHANES ↔ KNHANES baselines (`docs/results_v0_baselines.md`); US/Korea → Bangladesh (`docs/results_v1_bangladesh.md`); recalibrate vs adapt vs train locally (`docs/results_v2_recalibration.md`); India as a source and TabPFN (`docs/results_v3_india_tabpfn.md`). Low-label results in v0-v3 are provisional: see the correction at the top of each file |
 
 ## Planned workflow
 
@@ -69,7 +69,8 @@ Click the badge, then **Runtime → Run all**. Then, in order:
 [notebook 2](https://colab.research.google.com/github/hmdsahed/trasnfer-learning-healthcare/blob/main/notebooks/02_knhanes_setup.ipynb) (KNHANES) and
 [notebook 3](https://colab.research.google.com/github/hmdsahed/trasnfer-learning-healthcare/blob/main/notebooks/03_baselines.ipynb) (transfer baselines), then
 [notebook 4](https://colab.research.google.com/github/hmdsahed/trasnfer-learning-healthcare/blob/main/notebooks/04_bangladesh_transfer.ipynb) (Bangladesh target), then
-[notebook 5](https://colab.research.google.com/github/hmdsahed/trasnfer-learning-healthcare/blob/main/notebooks/05_india_and_tabpfn.ipynb) (India source and TabPFN, needs a T4 GPU). Notebook 1 downloads NHANES and builds the
+[notebook 5](https://colab.research.google.com/github/hmdsahed/trasnfer-learning-healthcare/blob/main/notebooks/05_india_and_tabpfn.ipynb) (India source and TabPFN, needs a T4 GPU), then
+[notebook 6](https://colab.research.google.com/github/hmdsahed/trasnfer-learning-healthcare/blob/main/notebooks/06_random_label_budgets.ipynb) (rerun with realistic label budgets; use these numbers, not the low-label ones from notebooks 3-5). Notebook 1 downloads NHANES and builds the
 harmonised table with the diabetes and hypertension labels.
 
 ## Setup (own computer)

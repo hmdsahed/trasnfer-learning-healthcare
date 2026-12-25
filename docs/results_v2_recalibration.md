@@ -1,5 +1,13 @@
 # Results v2: recalibrate, adapt or train locally? (Bangladesh target)
 
+> **Correction, 25 Dec 2026: treat the results at 50 to 1,000 labels as provisional.** The label
+> budgets here were drawn stratified by the label, so even 50 people had exactly the target's
+> share of cases. A real clinic would not have that. It makes low-label results look better and
+> steadier than they are, most of all for recalibration. Results with no target labels or with
+> all of them are not affected. Budgets are now drawn at random; rerun with
+> `notebooks/06_random_label_budgets.ipynb`. To reproduce the numbers below, use
+> `--budget-sampling stratified`.
+
 Aggregate results only. No person-level data is in this repository.
 
 The question behind the novelty claim (see the literature notes): with a few local

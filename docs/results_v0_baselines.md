@@ -1,5 +1,13 @@
 # First baselines: NHANES ↔ KNHANES (v0, 21 Dec 2026)
 
+> **Correction, 25 Dec 2026: treat the results at 50 to 1,000 labels as provisional.** The label
+> budgets here were drawn stratified by the label, so even 50 people had exactly the target's
+> share of cases. A real clinic would not have that. It makes low-label results look better and
+> steadier than they are, most of all for recalibration. Results with no target labels or with
+> all of them are not affected. Budgets are now drawn at random; rerun with
+> `notebooks/06_random_label_budgets.ipynb`. To reproduce the numbers below, use
+> `--budget-sampling stratified`.
+
 **Status:** pipeline check, not thesis results. Korea and the US are both data-rich, so
 this tests the split/budget/strategy machinery before the real low-resource target
 (STEPS or DHS) is added. Re-run with `notebooks/03_baselines.ipynb` before quoting numbers.
