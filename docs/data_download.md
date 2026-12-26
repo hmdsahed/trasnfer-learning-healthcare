@@ -77,6 +77,10 @@ The loader (`python -m src.data.bdhs --raw-dir <folder>`) searches subfolders fo
 The DHS terms forbid redistributing the micro-data: the files and the harmonised table
 stay out of git and out of anything published; only aggregate results are shared.
 
+**Bangladesh 2022** (`BDPR81FL.DTA`) has its own loader: `python -m src.data.bdhs2022 --pr <file>`.
+These people are the untouched final test set: do not score any model on them before the method
+and its pass rule are committed. Hypertension by group matches a published 2022 table to within one point.
+
 ### India NFHS-5 (DHS 2019-21), extra source
 
 Download the Household Member Recode in Stata format, **`IAPR7EDT.ZIP`** (233 MB; the
