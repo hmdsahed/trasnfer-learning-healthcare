@@ -1,7 +1,8 @@
 # Learned updating (proposed method, under test)
 
-**Status, 25 Dec 2026:** a proposal with a pilot inside India. Not tested across countries yet. That
-test is `notebooks/07_learned_updating_bangladesh.ipynb`.
+**Status, 26 Dec 2026: stopped.** It passed in 5 of 16 Bangladesh settings and needed 12. Averaged over all
+settings it scored 0.064 and 0.070 with 50 and 100 labels; fixed shrinkage with strength 0.5 scored
+0.064 and 0.072. What comes next is in `docs/problem_search.md`. The text below was written before that test.
 
 ## Idea
 
