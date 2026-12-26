@@ -36,7 +36,7 @@ and BMI cut points can now follow the report.
 - **Reports:** numbers printed in two papers on the Bangladesh survey of **2022**
   ([hypertension](https://pmc.ncbi.nlm.nih.gov/articles/PMC13809506),
   [diabetes](https://pmc.ncbi.nlm.nih.gov/articles/PMC12487037/)).
-- **Test people:** all adults with a known outcome in the **2017-18** survey. No one is in both.
+- **Test people:** all adults with a known outcome in the **2017-18** survey. The two surveys drew separate samples.
 - **Rivals:** the best of three models made from the 2022 report alone; foreign models shifted to
   the overall rate; the method of [Zhang and Rothenhaeusler](https://arxiv.org/abs/2609.30908) with
   its own step rule, with and without estimated input means per group; and source people reweighted
