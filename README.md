@@ -72,7 +72,7 @@ Click the badge, then **Runtime → Run all**. Then, in order:
 [notebook 5](https://colab.research.google.com/github/hmdsahed/trasnfer-learning-healthcare/blob/main/notebooks/05_india_and_tabpfn.ipynb) (India source and TabPFN, needs a T4 GPU), then
 [notebook 6](https://colab.research.google.com/github/hmdsahed/trasnfer-learning-healthcare/blob/main/notebooks/06_random_label_budgets.ipynb) (rerun with realistic label budgets; use these numbers, not the low-label ones from notebooks 3-5), then
 [notebook 7](https://colab.research.google.com/github/hmdsahed/trasnfer-learning-healthcare/blob/main/notebooks/07_learned_updating_bangladesh.ipynb) (test of the proposed method, learned updating: `docs/method_learned_updating.md`; it did not pass), then
-[notebook 8](https://colab.research.google.com/github/hmdsahed/trasnfer-learning-healthcare/blob/main/notebooks/08_published_tables_bangladesh.ipynb) (can published tables adapt a foreign model? `docs/problem_search.md`). Notebook 1 downloads NHANES and builds the
+[notebook 8](https://colab.research.google.com/github/hmdsahed/trasnfer-learning-healthcare/blob/main/notebooks/08_published_tables_bangladesh.ipynb) (can published tables adapt a foreign model? `docs/results_v4_published_tables.md`). Notebook 1 downloads NHANES and builds the
 harmonised table with the diabetes and hypertension labels.
 
 ## Setup (own computer)
