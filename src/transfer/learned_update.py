@@ -17,7 +17,7 @@ can be used:
    each scale explains the target labels (Laplace approximation of the evidence).
 
 ``fixed_prior`` gives the simple rival: the same update with a hand-set strength.
-Status: proposed method under test, see ``notebooks/07_learned_updating_bangladesh.ipynb``.
+Status: did not pass its Bangladesh test (docs/method_learned_updating.md), see ``notebooks/07_learned_updating_bangladesh.ipynb``.
 """
 
 from __future__ import annotations
