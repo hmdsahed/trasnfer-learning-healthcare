@@ -13,6 +13,13 @@ returns a fitted model with ``predict_proba``. None of them sees the target test
 - recal_logistic  : keep the source model, re-estimate intercept and slope of its logit
                     on the target budget (logistic recalibration). AUC is unchanged too.
 
+- shrink_<sd>     : recalibrate intercept and slope, held back towards the unchanged source
+                    model with a hand-set strength (prior sd 0.25, 0.5 or 1).
+- learned_update  : the proposed method: held back by how much regions inside the source
+                    countries differ (src/transfer/learned_update.py). Needs ``regions``.
+- learned_prior   : ablation of learned_update without the step that lets the target
+                    labels widen the prior.
+
 A small random budget can contain only one class (usually no cases). Nothing can be
 learned about risk from it, so target_only then predicts one constant risk, and
 recalibration and warm start return the source model unchanged. pooled needs no rule.
@@ -25,13 +32,18 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+from sklearn.model_selection import StratifiedKFold
 
 from src.evaluation.metrics import fit_intercept, fit_intercept_slope, logit
+from src.transfer.learned_update import LearnedUpdate, fixed_prior, learn_prior
 from src.models.baselines import TABPFN_MAX_ROWS, make_model
 
 STRATEGIES = ["target_only", "source_only", "pooled", "xgb_warm_start",
               "recal_intercept", "recal_logistic"]
 RECAL = {"recal_intercept", "recal_logistic"}
+SHRINK = {"shrink_0.25": 0.25, "shrink_0.5": 0.5, "shrink_1": 1.0}
+LEARNED = ["learned_prior", "learned_update"]
+ALL_STRATEGIES = STRATEGIES + list(SHRINK) + LEARNED
 WARM_ROUNDS = 100
 WARM_LR = 0.03
 
@@ -81,6 +93,7 @@ class ConstantRisk:
 
 
 _SOURCE_CACHE: dict = {}
+_PRIOR_CACHE: dict = {}
 
 
 def source_model(model_name: str, Xs: pd.DataFrame, ys, seed: int):
@@ -94,8 +107,39 @@ def source_model(model_name: str, Xs: pd.DataFrame, ys, seed: int):
     return _SOURCE_CACHE[key][1]
 
 
+def source_centre(base, model_name: str, Xs: pd.DataFrame, seed: int) -> float:
+    key = ("centre", model_name, seed, id(Xs), len(Xs))
+    if key not in _SOURCE_CACHE:
+        _SOURCE_CACHE[key] = (Xs, float(logit(base.predict_proba(Xs)[:, 1]).mean()))
+    return _SOURCE_CACHE[key][1]
+
+
+def source_prior(model_name: str, Xs: pd.DataFrame, ys, regions, folds: int = 5):
+    """Prior learned from the source regions on out-of-fold predictions, fitted once per
+    (model, source table) and reused across seeds and budgets."""
+    key = ("prior", model_name, id(Xs), len(Xs), id(regions))
+    if key not in _PRIOR_CACHE:
+        ys = np.asarray(ys)
+        oof = np.zeros(len(ys))
+        for tr, va in StratifiedKFold(folds, shuffle=True, random_state=0).split(Xs, ys):
+            Xc, yc = _cap_source(model_name, Xs.iloc[tr], ys[tr], TABPFN_MAX_ROWS, 0)
+            oof[va] = _fit(make_model(model_name, 0), Xc, yc).predict_proba(Xs.iloc[va])[:, 1]
+        _PRIOR_CACHE[key] = (Xs, regions, learn_prior(oof, ys, regions))
+    return _PRIOR_CACHE[key][2]
+
+
 def fit_strategy(strategy: str, model_name: str, Xs: pd.DataFrame, ys, Xt: pd.DataFrame, yt,
-                 seed: int = 0):
+                 seed: int = 0, regions=None):
+    if strategy in SHRINK or strategy in LEARNED:  # the prior also covers one-class budgets
+        base = source_model(model_name, Xs, ys, seed)
+        if strategy in SHRINK:
+            prior = fixed_prior(SHRINK[strategy], source_centre(base, model_name, Xs, seed))
+            return LearnedUpdate(base, prior, scales=(1.0,)).fit(Xt, yt)
+        if regions is None:
+            raise ValueError(f"{strategy} needs the source regions")
+        prior = source_prior(model_name, Xs, ys, regions)
+        kw = {"scales": (1.0,)} if strategy == "learned_prior" else {}
+        return LearnedUpdate(base, prior, **kw).fit(Xt, yt)
     one_class = uses_target(strategy) and len(np.unique(yt)) < 2
     if strategy == "target_only":
         if one_class:
